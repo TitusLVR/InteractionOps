@@ -251,6 +251,95 @@ Ctrl+Click: also set it as the render UVMap"""
         return {"FINISHED"}
 
 
+def uvmap_rename(me, old_name, new_name):
+    """Rename the UVMap `old_name` of a mesh. Returns "RENAMED", "MISSING"
+    (no such UVMap) or "CONFLICT" (another UVMap already has the new name)."""
+    uvmaps = me.uv_layers
+    if old_name not in uvmaps:
+        return "MISSING"
+    if new_name in uvmaps:
+        return "CONFLICT"
+    uvmaps[old_name].name = new_name
+    return "RENAMED"
+
+
+class IOPS_OT_Rename_UVMap_by_Active_Name(bpy.types.Operator):
+    """Rename the active UVMap on all selected objects, matched by its name"""
+
+    bl_idname = "iops.uv_rename_uvmap_by_active_name"
+    bl_label = "Rename UVMap on selected objects"
+    bl_options = {"REGISTER", "UNDO"}
+
+    new_name: bpy.props.StringProperty(
+        name="New Name",
+        description="New name of the UVMap",
+        options={"SKIP_SAVE"},
+    )
+
+    @classmethod
+    def poll(cls, context):
+        ob = context.active_object
+        return (
+            ob is not None
+            and ob.type == "MESH"
+            and ob.data is not None
+            and ob.data.uv_layers.active is not None
+        )
+
+    def invoke(self, context, event):
+        self.new_name = context.active_object.data.uv_layers.active.name
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        active = context.active_object
+        old_name = active.data.uv_layers.active.name
+        new_name = self.new_name.strip()
+        if not new_name or new_name == old_name:
+            return {"CANCELLED"}
+
+        # The active object first, then the selection; instances share a mesh
+        meshes = {}
+        for ob in [active, *context.view_layer.objects.selected]:
+            if ob.type == "MESH" and ob.data is not None:
+                meshes.setdefault(ob.data, ob)
+
+        count = 0
+        missing = []
+        conflict = []
+        for me, ob in meshes.items():
+            result = uvmap_rename(me, old_name, new_name)
+            if result == "RENAMED":
+                count += 1
+            elif result == "MISSING":
+                missing.append(ob.name)
+            else:
+                conflict.append(ob.name)
+        tag_redraw(context)
+        self.report(
+            {"INFO"},
+            f"UVMap {old_name} renamed to {new_name} on {count} object(s)",
+        )
+        if missing or conflict:
+
+            def draw_skipped(menu, _context):
+                col = menu.layout.column(align=True)
+                if missing:
+                    col.label(text=f"UVMap '{old_name}' not found on:", icon="ERROR")
+                    for name in missing:
+                        col.label(text=name, icon="OBJECT_DATA")
+                if conflict:
+                    col.label(
+                        text=f"UVMap '{new_name}' already exists on:", icon="ERROR"
+                    )
+                    for name in conflict:
+                        col.label(text=name, icon="OBJECT_DATA")
+
+            context.window_manager.popup_menu(
+                draw_skipped, title="Skipped objects", icon="UV_DATA"
+            )
+        return {"FINISHED"}
+
+
 class IOPS_OT_Sort_UVMaps_by_Name(bpy.types.Operator):
     """Sort UVMaps alphabetically by name on selected objects"""
 

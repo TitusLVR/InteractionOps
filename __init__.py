@@ -313,6 +313,7 @@ from .operators.object_uvmaps_add_remove import (
     IOPS_OT_Remove_UVMap_by_Active_Name,
     IOPS_OT_Active_UVMap_by_Active,
     IOPS_OT_Active_UVMap_by_Active_Name,
+    IOPS_OT_Rename_UVMap_by_Active_Name,
     IOPS_OT_Sort_UVMaps_by_Name,
 )
 
@@ -700,6 +701,7 @@ classes = (
     IOPS_OT_Remove_UVMap_by_Active_Name,
     IOPS_OT_Active_UVMap_by_Active,
     IOPS_OT_Active_UVMap_by_Active_Name,
+    IOPS_OT_Rename_UVMap_by_Active_Name,
     IOPS_OT_Sort_UVMaps_by_Name,
     IOPS_OT_Mesh_UV_Channel_Hop,
     IOPS_OT_Object_Name_From_Active,
