@@ -1,4 +1,5 @@
-"""Pure helpers for the boolean / mirror link selectors — no bpy imports.
+"""Pure helpers for the boolean / mirror link selectors and for deleting
+Boolean cutters after an apply — no bpy imports.
 
 Objects are duck-typed: anything with a `.modifiers` sequence whose items
 carry `.type` plus the Boolean (`object`, `operand_type`, `collection`)
@@ -56,6 +57,82 @@ def boolean_users(objects, targets):
                 users.append(obj)
                 break
     return users
+
+
+def boolean_operand_snapshot(md):
+    """(operand objects, operand collection or None) of a Boolean
+    modifier, captured before it is applied. Non-Booleans give ((), None)."""
+    if md.type != "BOOLEAN":
+        return (), None
+    coll = None
+    if getattr(md, "operand_type", "OBJECT") == "COLLECTION":
+        coll = getattr(md, "collection", None)
+    return _boolean_operand_objects(md), coll
+
+
+def is_linked_id(idb):
+    """True for library-linked or library-override data blocks."""
+    return (getattr(idb, "library", None) is not None
+            or getattr(idb, "override_library", None) is not None)
+
+
+def _referenced_ids(objects, skip_ids, object_fields):
+    """ids of objects referenced by the modifiers of `objects` (those in
+    skip_ids excluded as referrers): any object pointer field, or
+    membership in a Boolean operand collection."""
+    refs = set()
+    for obj in objects:
+        if id(obj) in skip_ids:
+            continue
+        for md in getattr(obj, "modifiers", ()):
+            for name in object_fields(md):
+                target = getattr(md, name, None)
+                if target is not None:
+                    refs.add(id(target))
+            refs.update(id(o) for o in _boolean_operand_objects(md))
+    return refs
+
+
+def split_cutters(candidates, objects, object_fields):
+    """Split cutter candidates into (removable, kept), first-seen order.
+
+    candidates: cutter objects of Booleans that were just applied.
+    objects: every object in the file (their remaining modifiers count).
+    object_fields: callable(md) -> names of md's object pointer props.
+
+    A candidate is kept when it is linked / overridden data, or still
+    referenced by a remaining modifier of an object that is itself kept
+    (a removable cutter's own modifiers keep nothing alive).
+    """
+    candidates = _unique(candidates)
+    removable = [c for c in candidates if not is_linked_id(c)]
+    while True:
+        refs = _referenced_ids(objects, {id(c) for c in removable},
+                               object_fields)
+        still = [c for c in removable if id(c) not in refs]
+        if len(still) == len(removable):
+            break
+        removable = still
+    removable_ids = {id(c) for c in removable}
+    kept = [c for c in candidates if id(c) not in removable_ids]
+    return removable, kept
+
+
+def collection_is_removable(coll):
+    """An operand collection can go once it holds no objects and no child
+    collections and is local data."""
+    return (not is_linked_id(coll) and len(coll.objects) == 0
+            and len(coll.children) == 0)
+
+
+def cutter_report(deleted, kept):
+    """Suffix for the INFO report of an apply that deletes cutters."""
+    msg = ""
+    if deleted:
+        msg += f", deleted {deleted} cutter(s)"
+    if kept:
+        msg += f", {kept} kept (still in use)"
+    return msg
 
 
 def mirror_objects(sources):

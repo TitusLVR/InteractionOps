@@ -8,6 +8,11 @@ adding a new modifier type to the grid = adding one descriptor file.
 import bpy
 from dataclasses import dataclass, field
 
+from ...utils.boolean_links_core import (
+    boolean_operand_snapshot, collection_is_removable, cutter_report,
+    split_cutters,
+)
+
 GROUP_ORDER = ("GENERATE", "DEFORM", "UTILITY")
 
 REGISTRY = {}  # mod_type -> ModDescriptor, insertion order = grid order
@@ -145,13 +150,16 @@ def apply_settings(md, settings):
             _set(key, settings[key])
 
 
-def smart_apply_object(context, obj, mod_type=None, up_to=None):
+def smart_apply_object(context, obj, mod_type=None, up_to=None,
+                       cutters=None):
     """Apply obj's modifiers top-down (stack order respected).
 
     mod_type: only modifiers of this type (None = all).
     up_to: (type, name) — apply every enabled modifier from the top
       through the first modifier matching type and name, inclusive.
       If no match exists on obj, nothing is applied.
+    cutters: optional list; every successfully applied Boolean appends
+      its (operand objects, operand collection) for delete_cutters().
     Handles multi-user data (auto single-user copy). Objects with shape
     keys are skipped. Disabled (show_viewport off) modifiers are skipped.
     Returns (applied_count, skip_reason or None, failed_count) — a
@@ -185,15 +193,57 @@ def smart_apply_object(context, obj, mod_type=None, up_to=None):
     applied = 0
     failed = 0
     for name in names:
+        snapshot = None
+        if cutters is not None:
+            md = obj.modifiers.get(name)
+            if md is not None and md.type == "BOOLEAN":
+                snapshot = boolean_operand_snapshot(md)
         try:
             with context.temp_override(object=obj, active_object=obj,
                                        selected_editable_objects=[obj]):
                 bpy.ops.object.modifier_apply(modifier=name)
             applied += 1
+            if snapshot is not None:
+                cutters.append(snapshot)
         except RuntimeError as e:
             print(f"IOPS modifiers: apply {name!r} on {obj.name!r} failed: {e}")
             failed += 1
     return applied, None, failed
+
+
+def delete_cutters(context, cutters):
+    """Delete the cutters recorded by applied Booleans, once per batch.
+
+    cutters: [(operand objects, operand collection or None)].
+    Cutters still referenced by a remaining modifier anywhere, or linked /
+    overridden, are kept. Children of a deleted cutter are unparented in
+    place; orphaned object data and emptied local operand collections are
+    removed. Returns (deleted_count, kept_count).
+    """
+    candidates = []
+    collections = []
+    for objs, coll in cutters:
+        candidates.extend(objs)
+        if coll is not None and coll not in collections:
+            collections.append(coll)
+    if not candidates and not collections:
+        return 0, 0
+    context.view_layer.update()  # fresh matrix_world for the children
+    removable, kept = split_cutters(candidates, list(bpy.data.objects),
+                                    object_fields)
+    for cutter in removable:
+        for child in cutter.children:
+            mw = child.matrix_world.copy()
+            child.parent = None
+            child.matrix_world = mw
+        data = cutter.data
+        bpy.data.objects.remove(cutter)
+        if data is not None and data.users == 0:
+            bpy.data.batch_remove([data])
+    for coll in collections:
+        if collection_is_removable(coll):
+            bpy.data.collections.remove(coll)
+    return len(removable), len(kept)
 
 
 # --- the grid click operator -----------------------------------------
@@ -211,11 +261,18 @@ class IOPS_OT_ModGridClick(bpy.types.Operator):
     mode: bpy.props.EnumProperty(
         items=[
             ("ADD", "Add", "Add with smart defaults"),
-            ("APPLY", "Apply", "Smart Apply all of this type"),
+            ("APPLY", "Apply", "Smart Apply all of this type "
+             "(Ctrl+Shift on Boolean: also delete the cutter objects)"),
             ("REMOVE", "Remove", "Remove all of this type"),
             ("TOGGLE", "Toggle", "Toggle viewport visibility of this type"),
         ],
         default="ADD",
+        options={"SKIP_SAVE"},
+    )
+    delete_cutters: bpy.props.BoolProperty(
+        name="Delete Cutters",
+        description="Apply on Boolean: delete the cutter objects that no "
+                    "remaining modifier uses",
         options={"SKIP_SAVE"},
     )
 
@@ -234,15 +291,19 @@ class IOPS_OT_ModGridClick(bpy.types.Operator):
                 name = f"{item.label} ({name})"
         except (KeyError, IndexError, AttributeError):
             pass
+        cut = ("Ctrl+Shift: apply and delete the cutter objects\n"
+               if properties.mod_type == "BOOLEAN" else "")
         return (f"{name}\n"
                 "Click: add to selection (slot defaults)\n"
                 "Ctrl: apply all of this type (Smart Apply)\n"
+                + cut +
                 "Alt: remove all of this type\n"
                 "Shift: toggle viewport visibility of this type")
 
     def invoke(self, context, event):
         if event.ctrl:
             self.mode = "APPLY"
+            self.delete_cutters = event.shift and self.mod_type == "BOOLEAN"
         elif event.alt:
             self.mode = "REMOVE"
         elif event.shift:
@@ -279,8 +340,11 @@ class IOPS_OT_ModGridClick(bpy.types.Operator):
             applied = 0
             failed = 0
             skipped = {}
+            cutters = ([] if self.delete_cutters and mt == "BOOLEAN"
+                       else None)
             for obj in objects:
-                count, reason, fail_count = smart_apply_object(context, obj, mod_type=mt)
+                count, reason, fail_count = smart_apply_object(
+                    context, obj, mod_type=mt, cutters=cutters)
                 applied += count
                 failed += fail_count
                 if reason:
@@ -290,6 +354,8 @@ class IOPS_OT_ModGridClick(bpy.types.Operator):
                 msg += f", {failed} failed (see console)"
             for reason, n in skipped.items():
                 msg += f", {n} object(s) skipped ({reason})"
+            if cutters:
+                msg += cutter_report(*delete_cutters(context, cutters))
             self.report({"INFO"}, msg)
 
         elif self.mode == "REMOVE":

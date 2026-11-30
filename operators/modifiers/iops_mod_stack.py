@@ -1,6 +1,7 @@
 import bpy
 
 from . import iops_mod_registry, iops_mod_presets as presets
+from ...utils.boolean_links_core import boolean_operand_snapshot, cutter_report
 
 # Params-expansion state for the panel's stack list. Modifiers don't
 # support IDProperties, so it lives here — session-only, everything
@@ -122,7 +123,8 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
 
     Alt on any row button repeats the action on every selected object
     that carries a modifier with the same name and type. Shift picks the
-    action's secondary variant; Alt+Shift combines both.
+    action's secondary variant; Alt+Shift combines both. Ctrl+Shift (and
+    Ctrl+Shift+Alt) on a Boolean's Apply also deletes the cutters.
     """
 
     bl_idname = "iops.mod_stack_action"
@@ -146,7 +148,9 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
              "Toggle pin to last. Alt: on the selection"),
             ("APPLY", "Apply",
              "Apply this modifier. Alt: on the selection. Shift+Alt: "
-             "apply the stack through this modifier on the selection"),
+             "apply the stack through this modifier on the selection. "
+             "Boolean, Ctrl+Shift: also delete the cutter (with Alt: "
+             "of every Boolean applied)"),
             ("TOGGLE_VIS", "Toggle Visibility",
              "Toggle viewport visibility. Shift: render visibility. "
              "Alt: on the selection"),
@@ -216,6 +220,10 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
                         "used when adding this type from the grid"),
         "TOGGLE_PARAMS": "Show/hide the modifier's parameters",
     }
+    _CUTTER_HINT = ("\nCtrl+Shift: apply and delete the cutter object\n"
+                    "Ctrl+Shift+Alt: apply the stack up to here on the "
+                    "selection and delete the cutters of every Boolean "
+                    "applied")
 
     @classmethod
     def poll(cls, context):
@@ -229,6 +237,9 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
               if obj and 0 <= properties.index < len(obj.modifiers)
               else None)
         text = cls._DESCRIPTIONS.get(properties.action, "")
+        if (properties.action == "APPLY" and md is not None
+                and md.type == "BOOLEAN"):
+            text += cls._CUTTER_HINT
         return f"{md.name}\n{text}" if md else text
 
     _mouse = None  # window coords of the click, for cursor-follow on move
@@ -266,6 +277,11 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
         "COPY_TO_SELECTED": "Copy",
     }
 
+    def _cut(self, md_type):
+        """Ctrl+Shift on a Boolean's Apply: delete the cutters too."""
+        return (self.action == "APPLY" and self.ctrl and self.shift
+                and md_type == "BOOLEAN")
+
     def _undo_push(self, context, md_type, name, count):
         verb = self._UNDO_VERBS.get(self.action)
         if self.action == "SET_ACTIVE" and self.shift:
@@ -278,6 +294,10 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
             verb = "Toggle Render" if self.shift else "Toggle Viewport"
         elif self.action == "APPLY" and self.alt and self.shift:
             verb = "Apply Stack up to"
+            if self._cut(md_type):
+                verb = "Apply Stack + Delete Cutters up to"
+        elif self.action == "APPLY" and self._cut(md_type):
+            verb = "Apply + Delete Cutter"
         elif self.action == "COPY_TO_SELECTED":
             verb = "Sync" if self.alt else "Copy"
         label = md_type.replace("_", " ").title()
@@ -404,19 +424,27 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
         elif self.action == "APPLY" and not (self.alt and self.shift):
             applied = 0
             failed = 0
+            cutters = [] if self._cut(md_type) else None
             for o, m in self._targets(context, obj, md):
+                snapshot = (boolean_operand_snapshot(m)
+                            if cutters is not None else None)
                 try:
                     with context.temp_override(
                             object=o, active_object=o,
                             selected_editable_objects=[o]):
                         bpy.ops.object.modifier_apply(modifier=m.name)
                     applied += 1
+                    if snapshot is not None:
+                        cutters.append(snapshot)
                 except RuntimeError as e:
                     failed += 1
                     print(f"[iOps] apply {name} on {o.name} failed: {e}")
             msg = f"Applied {name} on {applied} object(s)"
             if failed:
                 msg += f", {failed} failed (see console)"
+            if cutters:
+                msg += cutter_report(*iops_mod_registry.delete_cutters(
+                    context, cutters))
             self.report({"INFO"} if applied else {"WARNING"}, msg)
             if not applied:
                 return {"CANCELLED"}
@@ -426,12 +454,13 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
             applied = 0
             failed = 0
             skipped = {}
+            cutters = [] if self._cut(md_type) else None
             objs = list(context.selected_objects)
             if obj not in objs:
                 objs.append(obj)
             for o in objs:
                 count, reason, fail_count = iops_mod_registry.smart_apply_object(
-                    context, o, up_to=target)
+                    context, o, up_to=target, cutters=cutters)
                 applied += count
                 failed += fail_count
                 if reason:
@@ -441,6 +470,9 @@ class IOPS_OT_ModStackAction(bpy.types.Operator):
                 msg += f", {failed} failed (see console)"
             for reason, n in skipped.items():
                 msg += f", {n} object(s) skipped ({reason})"
+            if cutters:
+                msg += cutter_report(*iops_mod_registry.delete_cutters(
+                    context, cutters))
             self.report({"INFO"}, msg)
             count = len(objs)
         elif self.action == "REMOVE":
