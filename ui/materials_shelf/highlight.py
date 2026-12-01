@@ -122,6 +122,13 @@ def _draw_fill(shader, batch):
     shader.uniform_float("viewMat", gpu.matrix.get_model_view_matrix())
     shader.uniform_float("projMat", gpu.matrix.get_projection_matrix())
     shader.uniform_float("depthShrink", DEPTH_SHRINK)
+    # Depth pre-pass: with viewport overlays off there is no scene depth to
+    # test against, and the fill (depth_mask off) stacked every inner layer.
+    # Writing the fill's own depth first leaves only its front layer.
+    with draw_scope(depth="LESS_EQUAL", depth_mask=True,
+                    color_mask=(False, False, False, False)):
+        batch.draw(shader)
+    gpu.state.depth_test_set("LESS_EQUAL")  # the scope reset it to LESS
     batch.draw(shader)
 
 
