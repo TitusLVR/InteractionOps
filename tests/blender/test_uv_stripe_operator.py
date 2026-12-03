@@ -4321,7 +4321,10 @@ def test_gap_breaks_an_open_strip_with_one_straight_side():
         assert _run(mode="FIT", stretch_limit=3.0, straight_sides=sides, gap=0.0) == {"FINISHED"}
         sewn = _worst_stretch(obj)
         assert _run(mode="FIT", stretch_limit=3.0, straight_sides=sides, gap=1.0) == {"FINISHED"}
-        assert _worst_stretch(obj) < 1.001 < sewn, (sides, sewn)
+        # the layout spaces the straight rail unevenly, so the faces' real shapes differ in height: the free rail
+        # drawn into one line costs them a little shape (about 1.05 here, from about 1.17 sewn)
+        broken = _worst_stretch(obj)
+        assert broken < 1.07 and sewn > 1.15, (sides, sewn, broken)
 
 
 def test_shift_alt_wheel_steps_gap_and_esc_restores_it():
@@ -4380,6 +4383,43 @@ def test_gap_breaks_the_pole_of_a_triangle_fan():
         assert len(_uv_places(obj, [0])[1][0]) == 1, sides
 
 
+OVAL_FAN = 14
+
+
+def _oval_fan():
+    """A flat quarter oval of 14 triangles round one pole, vertex 0 at the centre, the outline (semi-axes 0.27 and
+    0.3) spaced unevenly: triangles of different size and real height. Outline vertices 1 .. 15."""
+    points = [(0.0, 0.0, 0.0)]
+    for i in range(OVAL_FAN + 1):
+        angle = math.radians(90.0 + 90.0 * (i / OVAL_FAN) ** 1.4)
+        points.append((0.27 * math.cos(angle), 0.3 * math.sin(angle), 0.0))
+    obj = _object(points, [(2 + i, 1 + i, 0) for i in range(OVAL_FAN)], name="oval_fan")
+    _edit(obj)
+    return obj
+
+
+def test_gap_lines_up_the_pole_copies_of_an_oval_fan_by_the_orientation():
+    # the copies of the broken pole on one line along the strip: one y on a Horizontal sheet, one x on a Vertical
+    for orientation, across, along in (("HORIZONTAL", 1, 0), ("VERTICAL", 0, 1)):
+        obj = _oval_fan()
+        worst = []
+        for gap in (0.0, 0.3, 1.0):
+            assert _run(mode="FIT", orientation=orientation, straight_sides="LONGER", stretch_limit=100.0,
+                        gap=gap) == {"FINISHED"}, (orientation, gap)
+            worst.append(_worst_stretch(obj))
+            uvs, places = _uv_places(obj, [0])
+            assert len(places[0]) == (1 if gap == 0.0 else OVAL_FAN), (orientation, gap)
+            line = [uv[across] for uv in uvs[0]]
+            spread = [uv[along] for uv in uvs[0]]
+            assert max(line) - min(line) <= 1e-9, (orientation, gap, min(line), max(line))
+            if gap:
+                assert max(spread) - min(spread) > 0.01, (orientation, gap)
+            _uvs, arc = _uv_places(obj, range(1, OVAL_FAN + 2))                # the outline sewn
+            assert all(len(p) == 1 for p in arc.values()), (orientation, gap)
+        assert worst[0] > 2.0 and worst[-1] < 1.1, (orientation, worst)
+        assert all(b < a for a, b in zip(worst, worst[1:])), (orientation, worst)
+
+
 def test_the_modal_marks_the_vertices_gap_broke_open():
     obj = _washer()
     op = _modal_on(obj, mode="FIT", straight_sides="LONGER", stretch_limit=3.0)
@@ -4405,6 +4445,7 @@ def test_the_modal_marks_the_vertices_gap_broke_open():
 TESTS = [
     test_gap_breaks_the_free_side_of_a_flat_washer,
     test_gap_breaks_the_pole_of_a_triangle_fan,
+    test_gap_lines_up_the_pole_copies_of_an_oval_fan_by_the_orientation,
     test_the_modal_marks_the_vertices_gap_broke_open,
     test_gap_changes_nothing_under_both_or_none_straight_sides,
     test_gap_breaks_an_open_strip_with_one_straight_side,

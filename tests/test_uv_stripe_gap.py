@@ -137,8 +137,11 @@ def test_an_open_piece_breaks_its_free_side_down_to_the_real_shape():
         uv = core.stripe_uvs(strip)
         height = core.strip_v_extent(strip)
         worst = [_worst(strip, broken_uvs(strip, uv, free, g, height)) for g in GAPS]
-        assert all(b <= a + 1e-9 for a, b in zip(worst, worst[1:])), (sides, worst)
-        assert worst[-1] == pytest.approx(1.0, abs=1e-6), sides
+        # the balanced layout spaces the straight rail unevenly, so the faces' real shapes differ in height: the
+        # free rail drawn into one line costs them a little shape (and the stretch may tick up by a hair near the
+        # clamp), well below the sewn layout's
+        assert all(b <= a + 5e-3 for a, b in zip(worst, worst[1:])), (sides, worst)
+        assert worst[-1] < 1.15 < worst[0], (sides, worst)
 
 
 def test_a_picked_straight_side_is_the_one_kept_sewn():
@@ -275,3 +278,54 @@ def test_nothing_is_marked_where_nothing_is_broken():
     verts, faces = wide_band(12)
     wide = strip_from_faces(verts, faces)
     assert broken_vertices(wide, core.stripe_uvs(wide), "far", 1.0, core.strip_v_extent(wide)) == frozenset()
+
+
+def _oval_fan(n=14, a=0.27, b=0.3):
+    """A flat quarter oval of ``n`` triangles round one pole vertex (the centre), spaced unevenly along the
+    outline: triangles of different size and real height, as a connector hole's fan on an oval outline."""
+    verts = {0: (0.0, 0.0, 0.0)}
+    for i in range(n + 1):
+        angle = math.radians(90.0 + 90.0 * (i / n) ** 1.4)
+        verts[1 + i] = (a * math.cos(angle), b * math.sin(angle), 0.0)
+    return strip_from_faces(verts, {i: (2 + i, 1 + i, 0) for i in range(n)})
+
+
+def _free_rows(strip, free, layout):
+    """Per free vertex: the v of its corners in ``layout``."""
+    return {v: [p[1] for p in _corners_of(layout, v)] for v in set(getattr(strip, free))}
+
+
+def test_the_broken_copies_of_an_oval_fans_pole_lie_on_one_line():
+    strip = _oval_fan()
+    lay_shaped(strip, "LONGER", "AUTO", 100.0)
+    free = free_rail(strip, "LONGER", "AUTO")
+    assert free == pole_rail(strip)
+    uv = core.stripe_uvs(strip)
+    height = core.strip_v_extent(strip)
+    assert broken_uvs(strip, uv, free, 0.0, height) is uv
+    worst = []
+    for gap in GAPS[1:]:
+        broken = broken_uvs(strip, uv, free, gap, height)
+        worst.append(_worst(strip, broken))
+        pole = _corners_of(broken, 0)
+        assert len(_places(broken, 0)) == len(strip.faces) == 14
+        # one v for all 14 copies (strip space: the line along the strip), apart along u only
+        assert max(p[1] for p in pole) - min(p[1] for p in pole) <= 1e-9 * height, gap
+        assert max(p[0] for p in pole) - min(p[0] for p in pole) > 0.0
+    assert all(b <= a + 1e-9 for a, b in zip(worst, worst[1:])), worst
+    assert worst[-1] < 1.1, worst
+
+
+@pytest.mark.parametrize("name", ("fan", "sector", "washer"))
+def test_every_broken_vertex_keeps_one_v_and_the_full_break_is_one_row(name):
+    strip, free = _laid(name)
+    uv = core.stripe_uvs(strip)
+    height = core.strip_v_extent(strip)
+    for gap in (0.02, 0.3, 1.0):
+        layout, ids = break_open(strip, uv, free, gap, height)
+        rows = _free_rows(strip, free, layout)
+        for v in ids:
+            assert max(rows[v]) - min(rows[v]) <= 1e-9 * height, (name, gap, v)
+    # at the full gap every free corner, the rail's ends and a ring's seam too, lies on the one line
+    every = [y for ys in _free_rows(strip, free, broken_uvs(strip, uv, free, 1.0, height)).values() for y in ys]
+    assert max(every) - min(every) <= 1e-9 * height, name

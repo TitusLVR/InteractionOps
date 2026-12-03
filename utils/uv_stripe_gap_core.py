@@ -12,6 +12,11 @@ copy of one vertex, so the copies part by ``t`` times the distance their real-sh
 the gap (a fraction of the piece's UV height) over that distance, at most 1: beyond it the faces are at their
 real shape and a wider gap adds nothing. Gap 0 changes nothing.
 
+The moved free corners then lie on one line along the strip (one v in strip space: horizontal on the sheet for a
+Horizontal piece, vertical for a Vertical one): each keeps its u and takes the v halfway between the lowest and
+the highest of them, so the copies of a broken vertex part along the strip only and the free rail stays one
+straight row. Faces whose real shapes differ in height (a fan over an oval) give a little of their shape for it.
+
 Only a piece one face wide is broken (every face between the two rails); a wider piece is left as it is. A
 triangle fan (one rail a single vertex, the pole) breaks only with its arc straight: the pole is the free rail,
 one corner per triangle. A rail of one vertex has no edge to set a face on, so it is never the sewn one.
@@ -79,7 +84,8 @@ def break_open(strip: Strip, uv: dict, free: str | None, gap: float, height: flo
     module. The corners of one vertex that share a place in ``uv`` part by ``gap * height`` at most; a corner
     no other shares (an end of the rail, the seam of a closed piece) moves as the face's other free corners do,
     or by ``gap * height`` at most when it has none. A fan's pole (``uv_stripe_auto_core.pole_rail``) is a free
-    rail of one vertex: all its corners share one place, and each triangle gets its own.
+    rail of one vertex: all its corners share one place, and each triangle gets its own. Every moved corner then
+    takes one common v (the free rail one straight row), keeping its u.
 
     Returns (the broken layout, the ids of the free vertices it broke: those whose corners lay on one place and
     now lie apart). The layout is ``uv`` itself, unchanged, and the ids empty, for gap 0, no free rail or a
@@ -132,10 +138,19 @@ def break_open(strip: Strip, uv: dict, free: str | None, gap: float, height: flo
         else:
             move = math.dist(natural[fid][v], uv[(fid, v)])
             t[(fid, v)] = 1.0 if move <= weld else min(1.0, distance / move)
+    if not t:
+        return unchanged
+    # the line the free rail ends on: the v halfway between the lowest and the highest real-shape place, the one
+    # that takes no corner further from its real shape than it must
+    low = min(natural[fid][v][1] for fid, v in t)
+    high = max(natural[fid][v][1] for fid, v in t)
+    line = low if high - low <= weld else 0.5 * (low + high)
     out = dict(uv)
     for (fid, v), share in t.items():
+        # u towards the real shape, v towards the line, both by the share: the copies of one vertex (one place,
+        # one share) keep one v and part along the strip only
         p, q = uv[(fid, v)], natural[fid][v]
-        out[(fid, v)] = (p[0] + (q[0] - p[0]) * share, p[1] + (q[1] - p[1]) * share)
+        out[(fid, v)] = (p[0] + (q[0] - p[0]) * share, p[1] + (line - p[1]) * share)
     return out, frozenset(broken)
 
 
