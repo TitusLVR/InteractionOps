@@ -1,7 +1,5 @@
 # Cursor Place
 
-![Cursor Place](../img/ops/op_cursor_place.png)
-
 Hold <kbd>Shift</kbd> + <kbd>RMB</kbd> and the 3D Cursor follows the surface under the mouse, oriented to it: one cursor axis follows the face normal, another follows the nearest edge. By default the cursor **slides** along the face, or along an edge when the mouse is close to one. Hold <kbd>Ctrl</kbd> and it **snaps** to the nearest **vertex**, **edge midpoint** or **face centre**, like Blender's own snapping. Release <kbd>RMB</kbd> to place the cursor. Works on the evaluated surface, so modifiers and collection instances count. Available in Object Mode and Mesh Edit Mode.
 
 **Hotkey:** <kbd>Shift</kbd> + <kbd>RMB</kbd> (hold). This replaces Blender's own Shift+RMB cursor placement while the addon is enabled; rebind it in *Preferences › iOps › Keymaps* (`iops.cursor_place`).
