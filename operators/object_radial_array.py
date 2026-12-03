@@ -233,6 +233,22 @@ def _resolve_selection(context, pivot_mode):
     return pivot_co, pivot_obj, sources, None
 
 
+def _new_array_collection(context, source_obj):
+    """The `_RadialArray_<name>` collection, created inside the collection of
+    the source object (the scene collection when it has none we can edit)."""
+    coll = bpy.data.collections.new(f"_RadialArray_{source_obj.name}")
+    for parent in source_obj.users_collection:
+        if parent.library is not None:
+            continue
+        try:
+            parent.children.link(coll)
+            return coll
+        except RuntimeError:
+            continue
+    context.scene.collection.children.link(coll)
+    return coll
+
+
 def _resolve_axis(self, context):
     """Return a normalized world-space axis vector based on self.axis_mode."""
     am = self.axis_mode
@@ -2059,9 +2075,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         replace_mode = (self.clone_mode == CLONE_REPLACE)
         ra_coll = None
         if not replace_mode:
-            first_root_name = subtrees[0][0][0].name
-            ra_coll = bpy.data.collections.new(f"_RadialArray_{first_root_name}")
-            context.scene.collection.children.link(ra_coll)
+            ra_coll = _new_array_collection(context, subtrees[0][0][0])
 
         def _clone_subtree(subtree, delta):
             clone_map = {}
@@ -2116,10 +2130,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                     if sub_id in used:
                         # extras (count > N): can't move the same source twice, so
                         # fall back to a linked instance.
-                        first_root_name = subtrees[0][0][0].name
                         if ra_coll is None:
-                            ra_coll = bpy.data.collections.new(f"_RadialArray_{first_root_name}")
-                            context.scene.collection.children.link(ra_coll)
+                            ra_coll = _new_array_collection(context, subtrees[0][0][0])
                         _clone_subtree(subtree, delta)
                     else:
                         used.add(sub_id)
@@ -2147,9 +2159,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                     _replace_subtree(subtree, delta)
                 # Build the rest as instances around the ring.
                 if ra_coll is None:
-                    first_root_name = subtrees[0][0][0].name
-                    ra_coll = bpy.data.collections.new(f"_RadialArray_{first_root_name}")
-                    context.scene.collection.children.link(ra_coll)
+                    ra_coll = _new_array_collection(context, subtrees[0][0][0])
                 for ci, angle in _iter_clone_angles(_arc_effective_start(self, axis_vec), step, n_clones, start_index=start_index):
                     M_anchor = _clone_matrix(self.pivot_co, axis_vec, angle, anchor_eff)
                     R_step = Matrix.Rotation(ci * step, 4, axis_vec).to_3x3()
