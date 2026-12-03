@@ -72,6 +72,10 @@ class Strip:
     # layout keeps them (``uv_stripe_balance_core``); any other layout is taken only when it already does
     # (``uv_stripe_auto_core``).
     lines: tuple = ()
+    # The long side Gap breaks open (``uv_stripe_gap_core.broken_uvs``): "near", "far" or None, set with the layout
+    # under Straight Sides "Longer Side" or "Shorter Side" (``uv_stripe_auto_core.free_rail``). The layout here
+    # never reads it.
+    free_rail: str | None = None
 
 
 def stand_in(v: int) -> int:

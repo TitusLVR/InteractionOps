@@ -446,9 +446,10 @@ class _OperatorStandIn:
     def __init__(self, **props):
         self.mode, self.orientation, self.mark_seams = "ACTIVE", "HORIZONTAL", True
         self.straight_sides, self.ends, self.balance = "BOTH", "SLANTED", 0.5
-        self.side_picks = self.piece_shapes = self.island_cuts = self.corner_picks = self.seed_faces = self.guide_faces = ""
+        self.side_picks = self.island_cuts = self.corner_picks = self.seed_faces = self.guide_faces = ""
         self.offset_limit, self.offset_seed = 0.25, 0
         self.stretch_limit = 1.25
+        self.gap = 0.0
         self.cup_breaks = self.manual_cuts = self.skipped_cuts = self.align_edges = self.straight_lines = ""
         self.shape_align = "AUTO"
         self.show_options = False
@@ -776,13 +777,13 @@ def test_modal_hud_and_help_list_every_key():
     op._build_overlays(None)
     params = [p for section in op._hud.param_sections for p in section.params]
     assert [p.name for p in params] == [
-        "Straight Sides (Q)", "Ends (W)", "Selected", "Balance (Ctrl + Wheel)", "Stretch Limit (Alt + Wheel)",
-        "Seed and Guide Faces",
-        "Align (G)", "Manual Cuts", "Straightened Lines", "Doubled Vertices", "More Options (Tab)", "Mode (E)",
+        "Straight Sides (Q)", "Ends (W)", "Balance (Ctrl + Wheel)", "Stretch Limit (Alt + Wheel)",
+        "Gap (Shift + Alt + Wheel)", "Seed and Guide Faces",
+        "Align (G)", "Manual Cuts", "Picked Sides", "Straightened Lines", "Doubled Vertices", "More Options (Tab)", "Mode (E)",
         "Orientation (A)", "Fit to Active (D)", "Split at Seams (S)", "Mark Seams (X)", "Random Offset (Z)",
         "Offset Limit (Shift + Wheel)", "Offset Seed (R)", "Merge Doubles (F)"]
     assert [p.value_text() for p in params] == [
-        "Both", "Slanted", "0", "0.50 · Least Stretch < > Even Texel", "1.25", "0", "Auto", "0", "0", "0", "✓", "Active",
+        "Both", "Slanted", "0.50 · Least Stretch < > Even Texel", "1.25", "0.00", "0", "Auto", "0", "0", "0", "0", "✓", "Active",
         "Horizontal", "Width and Height", "✗", "✓", "None", "0.25", "0", "✗"]
     always = {"Straight Sides (Q)", "Ends (W)", "Balance (Ctrl + Wheel)", "More Options (Tab)"}
     more = {"Mode (E)", "Orientation (A)", "Fit to Active (D)", "Split at Seams (S)",
@@ -795,6 +796,14 @@ def test_modal_hud_and_help_list_every_key():
     assert not active["Ends (W)"] and active["Straight Sides (Q)"]
     op.straight_sides = "BOTH"
     assert "Align (G)" not in _shown(op)
+    for sides in ("LONGER", "SHORTER"):                      # Gap applies under one straight side
+        op.straight_sides = sides
+        assert "Gap (Shift + Alt + Wheel)" in _shown(op), sides
+    op.straight_sides = "BOTH"
+    op.gap = 0.1                                             # and shows while it is set, dimmed
+    assert "Gap (Shift + Alt + Wheel)" in _shown(op)
+    assert not {p.name: p.is_active() for p in params}["Gap (Shift + Alt + Wheel)"]
+    op.gap = 0.0
     op._result = _Result(unfolded=1)                         # a piece relaxed to its real shape
     assert "Align (G)" in _shown(op)
     op._result = _Result(doubles=2)
@@ -809,6 +818,9 @@ def test_modal_hud_and_help_list_every_key():
     assert not {p.name: p.is_active() for p in params}["Balance (Ctrl + Wheel)"]
     assert {p.name: p.value_text() for p in params}["Balance (Ctrl + Wheel)"] == "0.50 · no balanced piece to change"
     assert "Stretch Limit (Alt + Wheel)" not in _shown(op)
+    op.stretch_limit = 2.0                                   # away from its default: the row stays while it is turned
+    assert "Stretch Limit (Alt + Wheel)" in _shown(op)
+    op.stretch_limit = 1.25
     op.seed_faces = '{"a": [1]}'
     assert "Seed and Guide Faces" in _shown(op)
     op.seed_faces = ""
@@ -816,6 +828,10 @@ def test_modal_hud_and_help_list_every_key():
     assert "Manual Cuts" in _shown(op)
     assert {p.name: p.value_text() for p in params}["Manual Cuts"] == "3" and op._manual_cut_count() == 3
     op.manual_cuts = ""
+    assert "Picked Sides" not in _shown(op)
+    op.side_picks = '{"a": [[0, 1, false], [2, 5, true]]}'
+    assert "Picked Sides" in _shown(op) and {p.name: p.value_text() for p in params}["Picked Sides"] == "2"
+    op.side_picks = ""
     assert "Straightened Lines" not in _shown(op)
     op.straight_lines = '{"a": [[0, 1, 4], [1, 7]], "b": [[1, 2]]}'
     assert "Straightened Lines" in _shown(op)
@@ -828,15 +844,15 @@ def test_modal_hud_and_help_list_every_key():
     active = {p.name: p.is_active() for p in params}
     assert not active["Fit to Active (D)"] and active["Offset Limit (Shift + Wheel)"] and active["Offset Seed (R)"]
     assert [(section.title, [(it.label, it.key) for it in section.items]) for section in op._help.sections] == [
-        ("Shape", [("Straight Sides (selected pieces, else all)", "Q"), ("Ends (selected pieces, else all)", "W"),
+        ("Shape", [("Straight Sides", "Q"), ("Ends", "W"),
                    ("Balance", "Ctrl + Wheel"),
                    ("Balance, fine", "Ctrl + Shift + Wheel"),
-                   ("Balance: 0, 0.5, 1", "B"), ("Stretch Limit (fine: Ctrl)", "Alt + Wheel"), ("Align", "G"),
-                   ("Select a piece / clear", "LMB on a face"),
-                   ("Add / remove a piece", "Shift + LMB on a face")]),
+                   ("Balance: 0, 0.5, 1", "B"), ("Stretch Limit (fine: Ctrl)", "Alt + Wheel"),
+                   ("Gap", "Shift + Alt + Wheel"), ("Align", "G")]),
         ("Picking", [("Cut / mend a loop, break a ring, cut an island", "LMB on an edge"),
-                     ("Cut / mend one edge", "Ctrl + LMB"), ("Pick lines to straighten", "V"),
-                     ("Straighten a loop / one edge", "LMB / Alt + LMB"),
+                     ("Cut / mend one edge", "Ctrl + LMB"), ("Pick sides and lines to straighten", "V"),
+                     ("Long side of one strip: straight / free", "LMB in V"),
+                     ("Straighten one edge", "Alt + LMB in V"),
                      ("Corner of an island that is no strip", "LMB on its boundary"),
                      ("Seed face of an island", "Alt + LMB on a face"),
                      ("Guide face of the main run", "Shift + Alt + LMB")]),
@@ -844,10 +860,10 @@ def test_modal_hud_and_help_list_every_key():
                        ("Mark Seams", "X"), ("Random Offset", "Z"), ("Offset Limit", "Shift + Wheel"),
                        ("Offset Seed", "R"), ("Merge Doubles", "F")]),
         ("General", [("More options in the HUD", "Tab"), ("Confirm", "Enter / Space"), ("Cancel", "Esc / RMB")])]
-    assert op._status_text() == ("LMB face: select piece · Shift: add · LMB edge: cut / mend · Ctrl + LMB: one edge · "
-                                 "Q / W: selected, else all · Enter: confirm · Esc: cancel")
+    assert op._status_text() == ("LMB edge: cut / mend · Ctrl + LMB: one edge · Q / W: Straight Sides / Ends · "
+                                 "V: pick sides · Enter: confirm · Esc: cancel")
     op._align_picking = True
-    assert op._status_text().startswith("Picking lines to straighten")
+    assert op._status_text().startswith("Picking sides to straighten · LMB: long side of the strip")
 
 
 def test_modal_old_letters_are_free():
@@ -944,7 +960,8 @@ def test_operator_defaults():
     assert rna["straight_sides"].default == "BOTH" and rna["ends"].default == "AUTO"
     assert rna["balance"].default == 0.5 and (rna["balance"].hard_min, rna["balance"].hard_max) == (0.0, 1.0)
     assert round(rna["stretch_limit"].default, 6) == 1.25
-    assert (rna["stretch_limit"].hard_min, rna["stretch_limit"].hard_max) == (1.0, 3.0)
+    assert (rna["stretch_limit"].hard_min, rna["stretch_limit"].hard_max) == (1.0, 100.0)
+    assert rna["stretch_limit"].soft_max == 3.0
     assert rna["split_at_seams"].default and rna["mark_seams"].default
     assert rna["merge_doubles"].default and rna["offset_axis"].default == "ALONG"
     for removed in ("layout", "split_at_bends", "split_angle"):
@@ -1028,7 +1045,7 @@ def test_modal_wheel_changes_the_stretch_limit_under_auto():
     assert round(op.stretch_limit, 6) == 1.31
     for _ in range(40):
         op._modal(bpy.context, _KeyPress("WHEELUPMOUSE", alt=True))
-    assert op.stretch_limit == 3.0 and _worst_stretch(obj) > 1.25        # laid out straight again
+    assert round(op.stretch_limit, 6) == 3.31 and _worst_stretch(obj) > 1.25   # past the slider's 3.0; laid out straight again
     op._finish(bpy.context)
 
 
@@ -1442,7 +1459,7 @@ def test_lmb_cuts_in_the_normal_state_with_no_pick_mode():
     index = _edge_index(obj, (5, 13))
     op._hover_break = lambda _context, _event: None
     assert op._modal(bpy.context, _KeyPress("LEFTMOUSE")) == {"RUNNING_MODAL"}   # over nothing: nothing, no confirm
-    assert op.cup_breaks == "" and op._hover is None and op._face_hover is None
+    assert op.cup_breaks == "" and op._hover is None
     balance = op.balance
     assert op._modal(bpy.context, _KeyPress("WHEELUPMOUSE", ctrl=True)) == {"RUNNING_MODAL"}   # Balance
     assert op.balance == round(balance + 0.1, 6)
@@ -1484,7 +1501,7 @@ def test_lmb_sets_the_hovered_break():
     op._hover_break = lambda _context, _event: None
     laid = _uv_state(obj)
     assert op._modal(bpy.context, _KeyPress("LEFTMOUSE")) == {"RUNNING_MODAL"}       # over nothing: no confirm
-    assert _uv_state(obj) == laid and op._face_hover is None and op._hover is None
+    assert _uv_state(obj) == laid and op._hover is None
     assert op._modal(bpy.context, _KeyPress("RET")) == {"FINISHED"}                  # Enter confirms
 
 
@@ -2251,14 +2268,9 @@ def _shape_props(obj):
 
 
 def _click_align(op, obj, pair):
-    """LMB while picking the align edge on edge ``pair`` (the hover lookup stood in for, as in ``_click``)."""
-    index = _edge_index(obj, pair)
-    op._hover_break = lambda _context, _event: (obj, index)
-    if not op._align_picking:
-        assert op._modal(bpy.context, _KeyPress("V")) == {"RUNNING_MODAL"} and op._align_picking
-    assert op._modal(bpy.context, _KeyPress("LEFTMOUSE")) == {"RUNNING_MODAL"}
-    assert op._align_picking
-    return index
+    """The line through edge ``pair`` picked in V under Straight Sides None, which also stores it as the align edge
+    (``_loop_pick``)."""
+    return _loop_pick(op, obj, pair)
 
 
 def test_g_cycles_the_align_values():
@@ -2386,7 +2398,6 @@ def test_align_row_shows_only_where_a_piece_is_unfolded_at_its_real_shape():
     obj = _grid(4, 1)                                       # the piece set to None: unfolded at its real shape
     _edit(obj)
     op = _modal_on(obj, mode="FIT")
-    _select(op, obj, 0)
     for _ in range(3):
         op._modal(bpy.context, _KeyPress("Q"))
     assert op._result.unfolded == 1 and "Align (G)" in _shown(op)
@@ -2420,7 +2431,7 @@ def test_align_is_no_shared_setting():
         assert name not in StripeSettings.__dataclass_fields__
 
 
-# --- sides: LMB on a side makes it straight or free; Straight Sides, Ends and Balance -------------------
+# --- sides: Q / W set every piece, V + LMB sets one long side of one strip; Straight Sides, Ends, Balance --
 
 def _vertex_vs(obj, index):
     bm = bmesh.from_edit_mesh(obj.data)
@@ -2452,12 +2463,33 @@ def _side(op, obj, piece, name):
     return op._result.sides[(obj.name, piece, name)]
 
 
-def _select(op, obj, face, shift=False):
-    """LMB (Shift + LMB with ``shift``) on face ``face`` of ``obj``, away from its edges: the face and the edge
-    lookups are stood in for (no region headless), the event handling is the operator's."""
+def _side_pick(op, obj, face, x, y):
+    """In V, the cursor at (``x``, ``y``) over face ``face`` of ``obj``: the hover the operator keeps
+    (``_side_hover``). No region headless: the face lookup and the projection (world x, y as the screen) are stood
+    in for, the side lookup and the event handling are the operator's."""
     op._face_under = lambda _context, _event: (obj, face)
-    op._hover_break = lambda _context, _event: None
-    assert op._modal(bpy.context, _KeyPress("LEFTMOUSE", shift=shift)) == {"RUNNING_MODAL"}
+    op._screen_point = lambda _context, point: (point[0], point[1])
+    if not op._align_picking:
+        assert op._modal(bpy.context, _KeyPress("V")) == {"RUNNING_MODAL"} and op._align_picking
+    move = _KeyPress("MOUSEMOVE")
+    move.value = "NOTHING"
+    move.mouse_region_x, move.mouse_region_y = x, y
+    assert op._modal(bpy.context, move) == {"RUNNING_MODAL"}
+    return op._side_hover
+
+
+def _side_click(op, obj, face, x, y):
+    """LMB in V at (``x``, ``y``) over face ``face`` of ``obj`` (``_side_pick``); returns the hover it acted on."""
+    hover = _side_pick(op, obj, face, x, y)
+    click = _KeyPress("LEFTMOUSE")
+    click.mouse_region_x, click.mouse_region_y = x, y
+    assert op._modal(bpy.context, click) == {"RUNNING_MODAL"} and op._align_picking   # picking goes on
+    return hover
+
+
+def _side_picks(op):
+    import json
+    return json.loads(op.side_picks) if op.side_picks else {}
 
 
 def _two_tapers():
@@ -2494,119 +2526,177 @@ def _piece(op, obj, face):
     return op._result.piece_faces[obj.name][face]
 
 
-def _shapes(op):
-    import json
-    return json.loads(op.piece_shapes) if op.piece_shapes else {}
-
-
-def test_q_and_w_on_a_selected_piece_change_only_that_piece():
+def test_q_and_w_set_every_piece():
     obj = _two_tapers()
     op = _modal_on(obj, mode="FIT")
     first, second = _piece(op, obj, 0), _piece(op, obj, 3)
     assert all(_side(op, obj, n, s).straight for n in (first, second) for s in ("near", "far"))
-    laid_second = _layout_shape(obj, _second)
-    _select(op, obj, 0)
-    assert op._selected_pieces() == [(obj.name, ("piece", first))]
-    assert "Selected" in _shown(op) and op._shape_text("SIDES") == "Both · 1 selected"
-    assert op._modal(bpy.context, _KeyPress("Q")) == {"RUNNING_MODAL"}       # Both -> Longer Side, this piece only
-    assert op.straight_sides == "BOTH" and op._shape_text("SIDES") == "Longer Side · 1 selected"
-    # the far rail closes in at a slant: it is the longer one
-    assert not _side(op, obj, first, "near").straight and _side(op, obj, first, "far").straight
-    assert _layout_shape(obj, _second) == laid_second                        # the other piece is laid out as it was
-    assert _shapes(op) == {obj.name: [["SIDES", "LONGER", [0, 1, 2]]]}
-    assert op._modal(bpy.context, _KeyPress("W")) == {"RUNNING_MODAL"}       # Slanted -> Both, this piece only
-    assert op.ends == "SLANTED" and _side(op, obj, first, "end0").straight and _side(op, obj, first, "end1").straight
-    assert _layout_shape(obj, _second) == laid_second
-    _select(op, obj, 4, shift=True)                                          # Shift: both selected
-    assert [key for _name, key in op._selected_pieces()] == [("piece", first), ("piece", _piece(op, obj, 3))]
-    op._modal(bpy.context, _KeyPress("Q"))                                   # both to the value after the first's
-    assert op._shape_text("SIDES") == "Shorter Side · 2 selected"
-    assert _side(op, obj, first, "near").straight and not _side(op, obj, first, "far").straight
-    assert _side(op, obj, _piece(op, obj, 3), "near").straight and not _side(op, obj, _piece(op, obj, 3), "far").straight
-    _select(op, obj, 4, shift=True)                                          # Shift again: removed
-    assert op._selected_pieces() == [(obj.name, ("piece", first))]
-    _select(op, obj, 1)                                                      # LMB on the only selected one: cleared
-    assert op._selected_pieces() == [] and "Selected" not in _shown(op)
-    _select(op, obj, 3)
-    op._face_under = lambda _context, _event: None
-    op._modal(bpy.context, _KeyPress("LEFTMOUSE"))                           # over nothing: cleared
-    assert op._selected_pieces() == []
-    # with nothing selected Q cycles the operator's own value for every piece and drops the pieces' own sides,
-    # W's pieces' ends stay
-    op._modal(bpy.context, _KeyPress("Q"))
-    assert op.straight_sides == "LONGER" and [e[0] for e in _shapes(op)[obj.name]] == ["ENDS"]
-    assert all(not _side(op, obj, n, "near").straight and _side(op, obj, n, "far").straight
-               for n in (_piece(op, obj, 0), _piece(op, obj, 3)))
-    op._modal(bpy.context, _KeyPress("W"))
-    assert op.ends == "BOTH" and op.piece_shapes == ""
+    assert op._shape_text("SIDES") == "Both" and op._shape_text("ENDS") == "Slanted"
+    assert op._modal(bpy.context, _KeyPress("Q")) == {"RUNNING_MODAL"}       # Both -> Longer Side, every piece
+    assert op.straight_sides == "LONGER" and op._shape_text("SIDES") == "Longer Side"
+    for n in (first, second):                                                # the far rail closes in at a slant:
+        assert not _side(op, obj, n, "near").straight and _side(op, obj, n, "far").straight   # the longer one
+    assert op._modal(bpy.context, _KeyPress("W")) == {"RUNNING_MODAL"}       # Slanted -> Both, every piece
+    assert op.ends == "BOTH" and op._shape_text("ENDS") == "Both"
+    assert all(_side(op, obj, n, e).straight for n in (first, second) for e in ("end0", "end1"))
     op._finish(bpy.context)
 
 
-def test_w_on_a_selected_one_face_wide_strip_stands_its_ends_upright():
+def test_w_on_a_one_face_wide_strip_stands_its_ends_upright():
     obj = _sheared_strip()
     op = _modal_on(obj, mode="FIT")
     assert not _side(op, obj, 0, "end0").straight and not _side(op, obj, 0, "end1").straight
     assert _vertex_us(obj, 3) != _vertex_us(obj, 7) and _vertex_us(obj, 0) != _vertex_us(obj, 4)   # both slanted
     slanted = _uv_state(obj)
-    _select(op, obj, 1)
     op._modal(bpy.context, _KeyPress("W"))                                   # Slanted -> Both
     assert _side(op, obj, 0, "end0").straight and _side(op, obj, 0, "end1").straight
     assert _vertex_us(obj, 3) == _vertex_us(obj, 7) and _vertex_us(obj, 0) == _vertex_us(obj, 4)   # upright
     for _ in range(4):                                                       # Longer, Shorter, Upright Where Cheap
         op._modal(bpy.context, _KeyPress("W"))                               # (slanted one face wide), Slanted
-    assert op._shape_text("ENDS") == "Slanted · 1 selected" and _uv_state(obj) == slanted
+    assert op._shape_text("ENDS") == "Slanted" and _uv_state(obj) == slanted
     op._finish(bpy.context)
 
 
-def test_piece_shapes_are_kept_for_redo_and_a_fresh_run_starts_from_the_defaults():
-    import json
+def test_v_lmb_sets_the_long_side_nearest_the_cursor_of_one_strip():
+    from InteractionOps.ui.draw import Role
+    obj = _two_tapers()
+    op = _modal_on(obj, mode="FIT")
+    first, second = _piece(op, obj, 0), _piece(op, obj, 3)
+    laid_second = _layout_shape(obj, _second)
+    near = _side(op, obj, first, "near")
+    hover = _side_pick(op, obj, 1, 1.5, 0.1)                                 # face 1, by the near rail
+    assert hover[:3] == (obj, first, "near") and hover[3] == near.edges[1] and hover[4] == near.faces[1]   # middle
+    assert hover[5] is True                                                  # straight now: the click frees it
+    layers = [(role, kind) for _points, role, kind in op._view_layers() if kind not in ("line", "straight")]
+    assert layers == [(Role.ACTIVE_LINE, "piece"), (Role.LOCKED_LINE, "hover")], layers
+    assert op._view_layers()[-1][0] == list(near.points)                      # the whole side, one polyline
+    assert op._hover is None                                                 # no edge pick without Alt
+    _side_click(op, obj, 1, 1.5, 0.1)
+    assert not _side(op, obj, first, "near").straight and _side(op, obj, first, "far").straight
+    assert len({v for i in range(4) for v in _vertex_vs(obj, i)}) == 4       # the near rail follows its faces
+    assert all(_side(op, obj, second, s).straight for s in ("near", "far"))  # the other strip is left alone
+    assert _layout_shape(obj, _second) == laid_second
+    assert _side_picks(op) == {obj.name: [[near.faces[1], near.edges[1], False]]}
+    assert "Picked Sides" in _shown(op) and op.straight_sides == "BOTH"
+    hover = _side_pick(op, obj, 0, 0.5, 0.2)                                 # free now: the click makes it straight
+    assert hover[2] == "near" and hover[5] is False and hover[3] in near.edges and hover[3] != near.edges[1]
+    assert op._view_layers()[-1][1:] == (Role.CLOSEST_LINE, "straight")      # drawn as a straight side is
+    _side_click(op, obj, 0, 0.5, 0.2)
+    assert _side(op, obj, first, "near").straight
+    assert _side_picks(op) == {obj.name: [[hover[4], hover[3], True]]}      # one pick a side
+    assert _side_pick(op, obj, 2, 2.5, 0.7)[2] == "far"                      # by the far rail (y = 0.75 there)
+    hover = _side_pick(op, obj, 4, 1.5, 3.1)                                 # the other strip
+    assert hover[1] == second and hover[2] == "near"
+    op._face_under = lambda _context, _event: None
+    move = _KeyPress("MOUSEMOVE")
+    move.value = "NOTHING"
+    op._modal(bpy.context, move)                                             # over nothing: no highlight
+    assert op._side_hover is None and [k for _p, _r, k in op._view_layers() if k in ("piece", "hover")] == []
+    picks = op.side_picks
+    assert op._modal(bpy.context, _KeyPress("ESC")) == {"RUNNING_MODAL"} and not op._align_picking
+    assert op.side_picks == picks and op._side_hover is None                 # leaving V keeps the picks
+    op._finish(bpy.context)
+
+
+def test_v_alt_lmb_still_picks_one_edge_and_not_a_side():
+    obj, _rows = _arc_band()
+    op = _modal_on(obj, mode="FIT", straight_sides="LONGER")
+    index = _edge_index(obj, (5, 9))                                         # an edge along the band
+    op._face_under = lambda _context, _event: (obj, 1)
+    op._screen_point = lambda _context, point: (point[0], point[1])
+    op._hover_break = lambda _context, _event: (obj, index)
+    op._modal(bpy.context, _KeyPress("V"))
+    move = _KeyPress("MOUSEMOVE", alt=True)
+    move.value = "NOTHING"
+    op._modal(bpy.context, move)
+    assert op._side_hover is None and op._hover is not None and op._hover[1] == index
+    assert op._modal(bpy.context, _KeyPress("LEFTMOUSE", alt=True)) == {"RUNNING_MODAL"}
+    assert op.straight_lines != "" and op.side_picks == ""
+    op._finish(bpy.context)
+
+
+def test_straight_sides_are_drawn_bold_and_show_which_side_straight_sides_picks():
+    # no GPU in the background: the primitives are stood in for, everything up to them runs as in the viewport
+    from types import SimpleNamespace
+
+    from InteractionOps.operators import mesh_uv_stripe as module
+    from InteractionOps.ui.draw import Role, get_theme
+    obj = _taper_strip()
+    op = _modal_on(obj, mode="FIT", straight_sides="LONGER")
+    near, far = _side(op, obj, 0, "near"), _side(op, obj, 0, "far")
+    assert far.straight and not near.straight                                # the far rail is the longer one
+    straight = [points for points, role, kind in op._view_layers() if kind == "straight"]
+    assert straight == [list(far.points)]
+    calls = []
+
+    def edges_world(points, role=None, color=None, width=None, theme=None, context=None):
+        th = theme if theme is not None else get_theme(context)
+        calls.append((list(points), role, color, th.width(width) if isinstance(width, str) else
+                      width if width is not None else th.line_width_for(role)))
+
+    real = module.draw
+    module.draw = SimpleNamespace(edges_world=edges_world, points_world=lambda *_a, **_k: None)
+    try:
+        op._draw_view_callback(bpy.context)
+    finally:
+        module.draw = real
+    theme = get_theme(bpy.context)
+    bold = next(call for call in calls if call[0] == list(far.points))
+    plain = next(call for call in calls if call[0] and set(map(tuple, near.points)) <= set(map(tuple, call[0])))
+    assert bold[2][:3] == theme.color_for(Role.CLOSEST_LINE)[:3] and bold[2][3] >= 0.9     # opaque
+    assert bold[3] == max(theme.line_widths[s] for s in ("default", "closest", "active", "locked", "preview",
+                                                         "error"))
+    assert bold[3] > plain[3]                                                # bolder than the free side
+    op._finish(bpy.context)
+
+
+def test_side_picks_are_kept_for_redo_and_a_fresh_run_starts_from_the_defaults():
     obj = _taper_strip()
     op = _modal_on(obj, mode="FIT")
     defaults = _uv_state(obj)
-    near, far = _side(op, obj, 0, "near"), _side(op, obj, 0, "far")
-    _select(op, obj, 0)
-    op._modal(bpy.context, _KeyPress("Q"))
-    op._modal(bpy.context, _KeyPress("Q"))                                   # Shorter Side for this piece
+    _side_click(op, obj, 1, 1.5, 0.1)                                        # the near rail free
     chosen = _uv_state(obj)
     assert chosen != defaults
+    op._modal(bpy.context, _KeyPress("V"))
     assert op._modal(bpy.context, _KeyPress("RET")) == {"FINISHED"}
     assert _uv_state(obj) == chosen
-    kept = op.piece_shapes
+    kept = op.side_picks
     assert kept and op.straight_sides == "BOTH"
     _set_uvs(obj, lambda co: co.xy * 0.37)
-    stand = _OperatorStandIn(mode="FIT", piece_shapes=kept)
+    stand = _OperatorStandIn(mode="FIT", side_picks=kept)
     assert stand.execute(bpy.context) == {"FINISHED"}
-    assert _uv_state(obj) == chosen                                          # the confirmed shapes, laid out again
+    assert _uv_state(obj) == chosen                                          # the confirmed sides, laid out again
     _set_uvs(obj, lambda co: co.xy * 0.37)
-    assert _run(mode="FIT", piece_shapes=kept) == {"FINISHED"}               # and through the operator itself
+    assert _run(mode="FIT", side_picks=kept) == {"FINISHED"}                 # and through the operator itself
     assert _uv_state(obj) == chosen
+    assert len({v for i in range(4) for v in _vertex_vs(obj, i)}) == 4       # the near rail follows its faces
+    assert len({v for i in range(4, 8) for v in _vertex_vs(obj, i)}) == 1    # the far rail straight
     _set_uvs(obj, lambda co: co.xy * 0.37)
     assert _OperatorStandIn(mode="FIT").execute(bpy.context) == {"FINISHED"}
     assert _uv_state(obj) == defaults                                        # a fresh run starts without them
     _set_uvs(obj, lambda co: co.xy * 0.37)
     assert _run(mode="FIT") == {"FINISHED"} and _uv_state(obj) == defaults
-    # side picks stored by an older run (a long side clicked free) still lay out as they did: the near rail free
-    old = json.dumps({obj.name: [[near.faces[0], near.edges[0], False], [far.faces[0], far.edges[0], True]]})
-    _set_uvs(obj, lambda co: co.xy * 0.37)
-    assert _run(mode="FIT", side_picks=old) == {"FINISHED"}
-    assert len({v for i in range(4) for v in _vertex_vs(obj, i)}) == 4       # the near rail follows its faces
-    assert len({v for i in range(4, 8) for v in _vertex_vs(obj, i)}) == 1    # the far rail straight
 
 
-def test_lmb_over_nothing_changes_nothing_and_only_enter_confirms():
+def test_lmb_away_from_the_edges_changes_nothing_and_only_enter_confirms():
     # A real cursor cannot hover headless: the face and edge lookups are stood in for, the event handling is the
-    # operator's.
+    # operator's. There is no piece selection: LMB on a face away from its edges does nothing.
+    from InteractionOps.ui.draw import Role
     obj = _taper_strip()
     op = _modal_on(obj, mode="FIT")
     laid = _uv_state(obj)
-    op._face_under = lambda _context, _event: None
     op._hover_break = lambda _context, _event: None
-    for _ in range(2):
-        assert op._modal(bpy.context, _KeyPress("LEFTMOUSE")) == {"RUNNING_MODAL"}     # nothing under it: no confirm
-    assert _uv_state(obj) == laid and op.piece_shapes == "" and op._face_hover is None and op._hover is None
-    _select(op, obj, 0)
-    assert op._face_hover == (obj, 0) and op._face_outline                  # kept for the preview
-    assert _uv_state(obj) == laid                                            # selecting changes no UV
+    move = _KeyPress("MOUSEMOVE")
+    move.value = "NOTHING"
+    for under in (None, (obj, 0)):
+        op._face_under = lambda _context, _event, under=under: under
+        op._modal(bpy.context, move)
+        assert [(role, kind) for _p, role, kind in op._view_layers() if kind in ("piece", "hover")] == []
+        assert Role.ACTIVE_LINE not in {role for _p, role, _k in op._view_layers()}
+        for shift in (False, True):
+            for _ in range(2):
+                assert op._modal(bpy.context, _KeyPress("LEFTMOUSE", shift=shift)) == {"RUNNING_MODAL"}
+    assert _uv_state(obj) == laid and op.side_picks == "" and op._hover is None
     assert op._modal(bpy.context, _KeyPress("RET")) == {"FINISHED"} and _uv_state(obj) == laid
     for key in ("NUMPAD_ENTER", "SPACE"):
         obj = _taper_strip()
@@ -2614,15 +2704,15 @@ def test_lmb_over_nothing_changes_nothing_and_only_enter_confirms():
         assert op._modal(bpy.context, _KeyPress(key)) == {"FINISHED"}, key
 
 
-def test_e_and_a_keep_the_piece_shapes():
+def test_e_and_a_keep_the_side_picks():
     obj = _taper_strip()
     op = _modal_on(obj, mode="FIT")
-    _select(op, obj, 0)
-    op._modal(bpy.context, _KeyPress("Q"))                                   # Longer Side: the near rail free
-    shapes = op.piece_shapes
+    _side_click(op, obj, 1, 1.5, 0.1)                                        # the near rail free
+    op._modal(bpy.context, _KeyPress("V"))
+    picks = op.side_picks
     for key in ("E", "E", "E", "E", "A", "A", "A", "A"):                      # a full round of each
         assert op._modal(bpy.context, _KeyPress(key)) == {"RUNNING_MODAL"}
-        assert op.piece_shapes == shapes, key
+        assert op.side_picks == picks, key
         assert not _side(op, obj, 0, "near").straight, (key, op.straight_sides, op.ends)    # still free
         assert _side(op, obj, 0, "far").straight, (key, op.straight_sides, op.ends)
         assert len({v for i in range(4) for v in _vertex_vs(obj, i)}) == 4
@@ -2630,32 +2720,30 @@ def test_e_and_a_keep_the_piece_shapes():
     op._finish(bpy.context)
 
 
-def test_esc_restores_the_piece_shapes_and_the_uvs():
+def test_esc_restores_the_side_picks_and_the_uvs():
     obj = _taper_strip()
     before = _uv_state(obj)
     op = _modal_on(obj, mode="FIT")
-    _select(op, obj, 0)
-    op._modal(bpy.context, _KeyPress("Q"))
-    op._modal(bpy.context, _KeyPress("Q"))
+    _side_click(op, obj, 1, 1.5, 0.1)
+    op._modal(bpy.context, _KeyPress("V"))
     op._modal(bpy.context, _KeyPress("E"))
-    assert op.piece_shapes != "" and _uv_state(obj) != before
+    assert op.side_picks != "" and _uv_state(obj) != before
     assert op._modal(bpy.context, _KeyPress("ESC")) == {"CANCELLED"}
-    assert op.piece_shapes == "" and op.straight_sides == "BOTH" and _uv_state(obj) == before
-    # shapes the run started with come back too
+    assert op.side_picks == "" and op.straight_sides == "BOTH" and _uv_state(obj) == before
+    # picks the run started with come back too
     op = _modal_on(obj, mode="FIT")
-    _select(op, obj, 0)
-    op._modal(bpy.context, _KeyPress("Q"))
-    op._modal(bpy.context, _KeyPress("Q"))
-    kept = op.piece_shapes
+    _side_click(op, obj, 1, 1.5, 0.1)
+    op._modal(bpy.context, _KeyPress("V"))
+    kept = op.side_picks
     assert op._modal(bpy.context, _KeyPress("RET")) == {"FINISHED"}
     _set_uvs(obj, lambda co: co.xy * 0.37)
     before = _uv_state(obj)
-    op = _modal_on(obj, mode="FIT", piece_shapes=kept)
-    _select(op, obj, 0)
-    op._modal(bpy.context, _KeyPress("W"))
-    assert op.piece_shapes != kept
+    op = _modal_on(obj, mode="FIT", side_picks=kept)
+    _side_click(op, obj, 1, 2.5, 0.75)                                       # the far rail free too
+    assert op.side_picks != kept
+    op._modal(bpy.context, _KeyPress("V"))
     assert op._modal(bpy.context, _KeyPress("RIGHTMOUSE")) == {"CANCELLED"}
-    assert op.piece_shapes == kept and _uv_state(obj) == before
+    assert op.side_picks == kept and _uv_state(obj) == before
 
 
 def test_hud_rows_follow_the_state():
@@ -2675,17 +2763,14 @@ def test_hud_rows_follow_the_state():
     assert params["Manual Cuts"].value_text() == "1"
     op._modal(bpy.context, _KeyPress("ESC"))
     assert op._modal(bpy.context, _KeyPress("ESC")) == {"CANCELLED"}
-    obj = _grid(4, 1)                                                         # the piece's Straight Sides to None
-    _edit(obj)
+    obj = _taper_strip()                                                      # a side picked in V
     op = _modal_on(obj, mode="FIT")
     assert _shown(op) == base
-    _select(op, obj, 0)
-    assert _shown(op) == base | {"Selected"}
-    op._modal(bpy.context, _KeyPress("Q"))
-    assert _shown(op) == base | {"Selected"}                           # one side free: the other is straight
-    op._modal(bpy.context, _KeyPress("Q"))
-    op._modal(bpy.context, _KeyPress("Q"))
-    assert _shown(op) == base | {"Selected", "Align (G)"}
+    _side_click(op, obj, 1, 1.5, 0.1)
+    assert _shown(op) == base | {"Picked Sides"}
+    params = {p.name: p for section in op._hud.param_sections for p in section.params}
+    assert params["Picked Sides"].value_text() == "1"
+    op._modal(bpy.context, _KeyPress("V"))
     op._modal(bpy.context, _KeyPress("ESC"))
     obj = _double_object()
     op = _modal_on(obj, mode="FIT")
@@ -2704,7 +2789,8 @@ def test_v_picking_shows_its_line_in_the_hud_header():
     assert op._hud._header_lines == ["3 strip(s)"]
     op._modal(bpy.context, _KeyPress("V"))
     op._draw_callback(context)
-    assert op._hud._header_lines == ["Picking lines to straighten · Alt: single edge · V to stop", "3 strip(s)"]
+    assert op._hud._header_lines == ["Picking sides to straighten · LMB: long side · Alt: one edge · V to stop",
+                                     "3 strip(s)"]
     op._modal(bpy.context, _KeyPress("ESC"))
     op._draw_callback(context)
     assert op._hud._header_lines == ["3 strip(s)"]
@@ -2727,9 +2813,9 @@ def test_shape_settings_are_shared_and_side_picks_are_not():
     rna = bpy.ops.iops.mesh_uv_stripe.get_rna_type().properties
     for name in ("straight_sides", "ends", "balance", "stretch_limit"):
         assert name in StripeSettings.__dataclass_fields__, name
-    for name in ("side_picks", "piece_shapes"):
-        assert name not in StripeSettings.__dataclass_fields__
-        assert rna[name].is_hidden and rna[name].is_skip_save
+    assert "side_picks" not in StripeSettings.__dataclass_fields__
+    assert rna["side_picks"].is_hidden and rna["side_picks"].is_skip_save
+    assert "piece_shapes" not in rna                                         # no values for some pieces alone
     assert not rna["straight_sides"].is_skip_save and not rna["ends"].is_skip_save and not rna["balance"].is_skip_save
     assert (rna["straight_sides"].default, rna["ends"].default, rna["balance"].default) == (
         "BOTH", "AUTO", 0.5)
@@ -2818,16 +2904,16 @@ def _double_click(key="LEFTMOUSE"):
     return event
 
 
-def test_double_click_selects_and_cuts_like_a_press():
+def test_double_click_cuts_like_a_press_and_never_confirms():
     obj = _taper_strip()
     op = _modal_on(obj, mode="FIT")
+    laid = _uv_state(obj)
     op._face_under = lambda _context, _event: (obj, 0)
     op._hover_break = lambda _context, _event: None
-    assert op._modal(bpy.context, _double_click()) == {"RUNNING_MODAL"}
-    assert op._selected_pieces() == [(obj.name, ("piece", 0))]
+    assert op._modal(bpy.context, _double_click()) == {"RUNNING_MODAL"}       # away from the edges: nothing
     op._face_under = lambda _context, _event: None
-    assert op._modal(bpy.context, _double_click()) == {"RUNNING_MODAL"}       # over nothing: cleared, no confirm
-    assert op._selected_pieces() == []
+    assert op._modal(bpy.context, _double_click()) == {"RUNNING_MODAL"}       # over nothing: no confirm
+    assert _uv_state(obj) == laid
     assert op._modal(bpy.context, _KeyPress("RET")) == {"FINISHED"}
     # near an edge a double click cuts like a press
     obj = _grid(4, 1)
@@ -2894,18 +2980,19 @@ def test_lmb_cuts_only_within_the_pick_distance_of_an_edge():
 
     picking.raycast_edit_meshes, picking.closest_edge_screen = raycast, closest
     op._face_under = lambda _context, _event: (obj, face)
+    op._screen_point = lambda _context, point: (point[0], point[1])        # the view stood in for (V's side pick)
     try:
         context, move = _HoverContext(obj), _KeyPress("MOUSEMOVE")
         move.value = "NOTHING"
         op._update_normal_hover(context, move)
-        assert op._hover is not None and op._hover[1] == index and op._face_hover is None   # near: the cut
+        assert op._hover is not None and op._hover[1] == index                            # near: the cut
         distance["px"] = EDGE_PICK_RADIUS + 5.0
         op._update_normal_hover(context, move)
-        assert op._hover is None and op._face_hover == (obj, face)                       # mid-face: the piece
+        assert op._hover is None                                                         # mid-face: nothing
         distance["px"] = 1.0
         shifted = _KeyPress("MOUSEMOVE", shift=True)
         op._update_normal_hover(context, shifted)
-        assert op._hover is None and op._face_hover == (obj, face)                       # Shift never cuts
+        assert op._hover is None                                                         # Shift never cuts
         op._modal(context, _KeyPress("V"))                                               # V: no pick distance
         distance["px"] = EDGE_PICK_RADIUS + 5.0
         op._update_hover(context, move)
@@ -3015,7 +3102,7 @@ def test_the_wheel_clamps_balance_between_zero_and_one():
     assert op.balance == 1.0
     for _ in range(100):
         op._modal(bpy.context, _KeyPress("WHEELUPMOUSE", alt=True))
-    assert op.stretch_limit == 3.0
+    assert round(op.stretch_limit, 6) == 6.25         # the wheel goes past the slider's 3.0
     op._modal(bpy.context, _KeyPress("ESC"))
 
 
@@ -3559,11 +3646,31 @@ def _pick(op, obj, pair, align=False, single=False):
     picking stays on."""
     if not align:
         return _click(op, obj, pair, ctrl=single)
+    if not single:
+        return _loop_pick(op, obj, pair)
     index = _edge_index(obj, pair)
     op._hover_break = lambda _context, _event: (obj, index)
     if not op._align_picking:
         assert op._modal(bpy.context, _KeyPress("V")) == {"RUNNING_MODAL"}
-    assert op._modal(bpy.context, _KeyPress("LEFTMOUSE", alt=single)) == {"RUNNING_MODAL"}
+    assert op._modal(bpy.context, _KeyPress("LEFTMOUSE", alt=True)) == {"RUNNING_MODAL"}
+    assert op._align_picking
+    return index
+
+
+def _loop_pick(op, obj, pair):
+    """The line of edges through edge ``pair`` straightened in V (or taken back). LMB in V picks a long side now
+    (``_click_side``), no key picks the loop any more: the loop pick the operator still holds (``_pick_target``,
+    ``_click_straight`` without ``_single``) is driven straight, the hover lookup stood in for. V picking stays
+    on."""
+    index = _edge_index(obj, pair)
+    op._hover_break = lambda _context, _event: (obj, index)
+    if not op._align_picking:
+        assert op._modal(bpy.context, _KeyPress("V")) == {"RUNNING_MODAL"}
+    move = _KeyPress("MOUSEMOVE")
+    move.value = "NOTHING"
+    op._update_hover(bpy.context, move)
+    if op._hover is not None:
+        op._click_straight(bpy.context, op._hover[0], op._hover[1])
     assert op._align_picking
     return index
 
@@ -3575,7 +3682,10 @@ def _hover_on(op, obj, pair, single=False):
     op._hover_break = lambda _context, _event: (obj, index)
     move = _KeyPress("MOUSEMOVE", alt=single and op._align_picking, ctrl=single and not op._align_picking)
     move.value = "NOTHING"
-    assert op._modal(bpy.context, move) == {"RUNNING_MODAL"}
+    if op._align_picking and not single:
+        op._update_hover(bpy.context, move)      # the loop in V: no key picks it now (``_loop_pick``)
+    else:
+        assert op._modal(bpy.context, move) == {"RUNNING_MODAL"}
     return op._hover
 
 
@@ -3947,40 +4057,38 @@ def test_lmb_cuts_add_up_on_every_piece_kind_and_a_click_takes_back_one():
         op._finish(bpy.context)
 
 
-def test_near_an_edge_lmb_cuts_away_from_it_selects_and_the_hover_shows_what_it_acts_on():
+def test_near_an_edge_lmb_cuts_away_from_it_nothing_and_the_hover_shows_what_it_acts_on():
     from InteractionOps.ui.draw import Role
     obj = _taper_strip()
     op = _modal_on(obj, mode="FIT")
     cross = min(op._result.cross[obj.name])
     op._face_under = lambda _context, _event: (obj, 0)
-    op._hover_break = lambda _context, _event: None                         # away from the edges: the piece
+    op._hover_break = lambda _context, _event: None                         # away from the edges: nothing
     move = _KeyPress("MOUSEMOVE")
     move.value = "NOTHING"
     op._modal(bpy.context, move)
-    assert op._face_hover == (obj, 0) and op._hover is None and op._face_outline
-    kinds = [(role, kind) for _points, role, kind in op._view_layers() if kind != "line"]
-    assert kinds == [(Role.ACTIVE_LINE, "piece")], kinds
+    assert op._hover is None
+    kinds = [(role, kind) for _points, role, kind in op._view_layers() if kind not in ("line", "straight")]
+    assert kinds == [], kinds
     laid = _uv_state(obj)
-    op._modal(bpy.context, _KeyPress("LEFTMOUSE"))                          # selected, nothing cut
-    assert op._selected_pieces() and op.manual_cuts == "" and op.island_cuts == "" and _uv_state(obj) == laid
-    kinds = [(role, kind) for _points, role, kind in op._view_layers() if kind != "line"]
-    assert kinds == [(Role.ACTIVE_LINE, "selected"), (Role.ACTIVE_LINE, "piece")], kinds
+    op._modal(bpy.context, _KeyPress("LEFTMOUSE"))                          # nothing cut, nothing selected
+    assert op.manual_cuts == "" and op.island_cuts == "" and _uv_state(obj) == laid
     op._hover_break = lambda _context, _event: (obj, cross)                 # near an edge: the cut under it
     op._modal(bpy.context, move)
-    assert op._face_hover is None and op._hover is not None and op._hover_outline
-    kinds = [(role, kind) for _points, role, kind in op._view_layers() if kind != "line"]
-    assert kinds == [(Role.ACTIVE_LINE, "selected"), (Role.ACTIVE_LINE, "piece"), (Role.PREVIEW_LINE, "hover")]
-    op._modal(bpy.context, _KeyPress("LEFTMOUSE", shift=True))              # Shift never cuts: it toggles
-    assert op.manual_cuts == "" and op._selected_pieces() == []
+    assert op._hover is not None and op._hover_outline
+    kinds = [(role, kind) for _points, role, kind in op._view_layers() if kind not in ("line", "straight")]
+    assert kinds == [(Role.ACTIVE_LINE, "piece"), (Role.PREVIEW_LINE, "hover")], kinds
+    op._modal(bpy.context, _KeyPress("LEFTMOUSE", shift=True))              # Shift never cuts
+    assert op.manual_cuts == ""
     op._modal(bpy.context, _KeyPress("LEFTMOUSE"))
     assert op.manual_cuts != ""
     op._modal(bpy.context, move)
-    kinds = [(role, kind) for _points, role, kind in op._view_layers() if kind != "line"]
+    kinds = [(role, kind) for _points, role, kind in op._view_layers() if kind not in ("line", "straight")]
     assert kinds[-1] == (Role.LOCKED_LINE, "hover"), kinds                  # a click there takes the cut back
     op._hover_break = lambda _context, _event: None                         # over nothing: no highlight at all
     op._face_under = lambda _context, _event: None
     op._modal(bpy.context, move)
-    assert [kind for _p, _r, kind in op._view_layers() if kind != "line"] == []
+    assert [kind for _p, _r, kind in op._view_layers() if kind not in ("line", "straight")] == []
     op._finish(bpy.context)
 
 
@@ -4028,7 +4136,8 @@ def test_the_view_draws_the_hover_wide_and_the_selection_opaque():
 
     def edges_world(points, role=None, color=None, width=None, theme=None, context=None):
         th = theme if theme is not None else get_theme(context)
-        calls.append((role, color, th.width(width) if width else th.line_width_for(role)))
+        calls.append((role, color, th.width(width) if isinstance(width, str) else width if width is not None
+                      else th.line_width_for(role)))
 
     real = module.draw
     module.draw = SimpleNamespace(edges_world=edges_world, points_world=lambda *_a, **_k: None)
@@ -4092,53 +4201,220 @@ def test_a_cut_loop_runs_through_triangles_and_ngons_from_rail_to_rail():
 
 
 
-def test_a_cut_made_after_a_piece_shape_keeps_it_on_the_pieces_holding_its_faces():
+def test_a_side_picked_in_v_stays_on_the_piece_holding_its_face_after_a_cut():
     obj = _grid(6, 2)
     _edit(obj)
     op = _modal_on(obj, mode="FIT")
-    _select(op, obj, 0)
-    for _ in range(3):
-        op._modal(bpy.context, _KeyPress("Q"))                              # None for this piece: unfolded
-    assert op._result.unfolded == 1 and op._shape_text("SIDES") == "None · 1 selected"
+    hover = _side_click(op, obj, 1, 1.5, 0.1)                               # the rail along y = 0 set free
+    assert not _side(op, obj, _piece(op, obj, 1), hover[2]).straight
     _click(op, obj, (3, 10))                                                # a cut across: two pieces
-    assert op._result.done == 2 and op._result.unfolded == 2               # both hold faces the shape was set on
-    assert op.straight_sides == "BOTH" and op._shape_text("SIDES") == "None · 1 selected"
+    left, right = _piece(op, obj, 0), _piece(op, obj, 5)
+    assert op._result.done == 2 and left != right
+    free = [s for s in ("near", "far") if not _side(op, obj, left, s).straight]
+    assert len(free) == 1 and all(abs(p.y) < 1e-6 for p in _side(op, obj, left, free[0]).points)
+    assert all(_side(op, obj, right, s).straight for s in ("near", "far"))  # the other piece keeps the settings
     op._finish(bpy.context)
 
 
-def test_confirm_after_piece_shapes_equals_execute():
+def test_confirm_after_side_picks_equals_execute():
     def made(confirm, kept=""):
         obj = _two_tapers()
         if confirm:
             op = _modal_on(obj, mode="FIT")
-            _select(op, obj, 0)
-            op._modal(bpy.context, _KeyPress("Q"))
-            op._modal(bpy.context, _KeyPress("W"))
+            _side_click(op, obj, 1, 1.5, 0.1)
+            _side_click(op, obj, 5, 2.5, 3.7)
+            op._modal(bpy.context, _KeyPress("V"))
             assert op._modal(bpy.context, _KeyPress("RET")) == {"FINISHED"}
-            return _uv_state(obj), op.piece_shapes
-        stand = _OperatorStandIn(mode="FIT", piece_shapes=_rename(kept, obj.name))
+            return _uv_state(obj), op.side_picks
+        stand = _OperatorStandIn(mode="FIT", side_picks=_rename(kept, obj.name))
         assert stand.execute(bpy.context) == {"FINISHED"}
-        return _uv_state(obj), stand.piece_shapes
+        return _uv_state(obj), stand.side_picks
 
     confirmed, kept = made(True)
     executed, _given = made(False, kept)
-    assert confirmed == executed
+    assert kept and confirmed == executed
 
 
 def _rename(text, name):
-    """``piece_shapes`` (JSON) with its one object's entry under ``name``."""
+    """``side_picks`` (JSON) with its one object's entry under ``name``."""
     import json
     data = json.loads(text)
     return json.dumps({name: next(iter(data.values()))})
 
 
+# --- Gap: the free long side broken open in UV under Longer Side / Shorter Side ------------------------------
+
+WASHER = 32
+
+
+def _washer():
+    """The flat washer of 32 quads, one closed ring: outer loop (radius 9.65, length about 60.6) vertices 0 .. 31,
+    inner loop (radius 4.6, about 29) vertices 32 .. 63."""
+    verts, faces = flat_annulus(WASHER, 9.65, 4.6)
+    obj = _object([verts[i] for i in range(2 * WASHER)], [faces[k] for k in sorted(faces)])
+    _edit(obj)
+    return obj
+
+
+def _uv_places(obj, vertices):
+    """Per vertex index of ``vertices``: its corners' UVs in the selected faces, the distinct places (rounded)."""
+    bm = bmesh.from_edit_mesh(obj.data)
+    layer = bm.loops.layers.uv.active
+    out = {v: [] for v in vertices}
+    for f in bm.faces:
+        if f.select:
+            for lp in f.loops:
+                if lp.vert.index in out:
+                    out[lp.vert.index].append(lp[layer].uv.copy())
+    return out, {v: {(round(uv.x, 7), round(uv.y, 7)) for uv in uvs} for v, uvs in out.items()}
+
+
+def _uv_height(obj):
+    vs = [uv.y for _co, uv in _corners(obj)]
+    return max(vs) - min(vs)
+
+
+def test_gap_breaks_the_free_side_of_a_flat_washer():
+    outer, inner = range(WASHER), range(WASHER, 2 * WASHER)
+    for sides, straight, free in (("LONGER", outer, inner), ("SHORTER", inner, outer)):
+        obj = _washer()
+        worst = []
+        for gap in (0.0, 0.02, 0.05, 0.1, 1.0):
+            assert _run(mode="FIT", stretch_limit=3.0, straight_sides=sides, gap=gap) == {"FINISHED"}, (sides, gap)
+            worst.append(_worst_stretch(obj))
+            if gap == 0.0:
+                height = _uv_height(obj)
+                assert all(len(p) <= 2 for p in _uv_places(obj, free)[1].values()), sides   # sewn, the seam aside
+            # one strip: the straight rail sewn (one place per vertex, two at the seam) and straight (one v)
+            _uvs, places = _uv_places(obj, straight)
+            assert all(len(p) <= 2 for p in places.values()), (sides, gap)
+            assert sum(len(p) == 2 for p in places.values()) == 1, (sides, gap)
+            assert len({round(uv.y, 6) for uvs in _uvs.values() for uv in uvs}) == 1, (sides, gap)
+            if gap == 0.05 and sides == "LONGER":
+                # every free vertex split into its two faces' corners, the gap apart (the seam vertex aside)
+                uvs, places = _uv_places(obj, free)
+                assert all(len(p) == 2 for p in places.values()), places
+                parted = sorted((uvs[v][0] - uvs[v][1]).length for v in free)
+                assert sum(abs(d - 0.05 * height) < 1e-4 * height for d in parted) >= WASHER - 1, (parted, height)
+        assert worst[0] > 1.5, (sides, worst)
+        assert all(b <= a + 1e-6 for a, b in zip(worst, worst[1:])), (sides, worst)
+        assert worst[-1] < 1.001, (sides, worst)
+
+
+def test_gap_changes_nothing_under_both_or_none_straight_sides():
+    for sides in ("BOTH", "NONE"):
+        obj = _washer()
+        assert _run(mode="FIT", stretch_limit=3.0, straight_sides=sides, gap=0.0) == {"FINISHED"}
+        before = _uv_state(obj)
+        assert _run(mode="FIT", stretch_limit=3.0, straight_sides=sides, gap=1.0) == {"FINISHED"}
+        assert _uv_state(obj) == before, sides
+    obj = _washer()       # Gap 0 is the layout without it
+    assert _run(mode="FIT", stretch_limit=3.0, straight_sides="LONGER") == {"FINISHED"}
+    before = _uv_state(obj)
+    assert _run(mode="FIT", stretch_limit=3.0, straight_sides="LONGER", gap=0.0) == {"FINISHED"}
+    assert _uv_state(obj) == before
+
+
+def test_gap_breaks_an_open_strip_with_one_straight_side():
+    for sides in ("LONGER", "SHORTER"):
+        obj = _bent_patch(cols=6, rows=1)
+        assert _run(mode="FIT", stretch_limit=3.0, straight_sides=sides, gap=0.0) == {"FINISHED"}
+        sewn = _worst_stretch(obj)
+        assert _run(mode="FIT", stretch_limit=3.0, straight_sides=sides, gap=1.0) == {"FINISHED"}
+        assert _worst_stretch(obj) < 1.001 < sewn, (sides, sewn)
+
+
+def test_shift_alt_wheel_steps_gap_and_esc_restores_it():
+    obj = _washer()
+    op = _modal_on(obj, mode="FIT", straight_sides="LONGER", stretch_limit=3.0)
+    rows = {p.name for section in op._hud.param_sections for p in section.params if p.is_visible()}
+    assert "Gap (Shift + Alt + Wheel)" in rows
+    before = _uv_state(obj)
+    assert op._modal(bpy.context, _KeyPress("WHEELUPMOUSE", alt=True, shift=True)) == {"RUNNING_MODAL"}
+    assert abs(op.gap - 0.01) < 1e-9 and abs(op.stretch_limit - 3.0) < 1e-9
+    assert _uv_state(obj) != before
+    op._modal(bpy.context, _KeyPress("WHEELDOWNMOUSE", alt=True, shift=True))
+    op._modal(bpy.context, _KeyPress("WHEELDOWNMOUSE", alt=True, shift=True))
+    assert op.gap == 0.0 and _uv_state(obj) == before                  # never below 0
+    op._modal(bpy.context, _KeyPress("WHEELUPMOUSE", alt=True, shift=True))
+    assert op._modal(bpy.context, _KeyPress("ESC")) == {"CANCELLED"}
+    assert op.gap == 0.0
+
+
+FAN = 8
+
+
+def _fan():
+    """A flat quarter disc of 8 triangles round one pole, vertex 0 at the centre (a connector hole's fan): the arc
+    (radius 0.3677, over 90 degrees) vertices 1 .. 9."""
+    points = [(0.0, 0.0, 0.0)] + [(0.3677 * math.cos(math.radians(90.0 + 90.0 * i / FAN)),
+                                   0.3677 * math.sin(math.radians(90.0 + 90.0 * i / FAN)), 0.0) for i in range(FAN + 1)]
+    obj = _object(points, [(2 + i, 1 + i, 0) for i in range(FAN)], name="fan")
+    _edit(obj)
+    return obj
+
+
+def test_gap_breaks_the_pole_of_a_triangle_fan():
+    arc = range(1, FAN + 2)
+    for limit in (1.25, 100.0):
+        obj = _fan()
+        worst = []
+        for gap in (0.0, 0.05, 0.3, 0.7, 1.0):
+            assert _run(mode="FIT", straight_sides="LONGER", stretch_limit=limit, gap=gap) == {"FINISHED"}
+            worst.append(_worst_stretch(obj))
+            pole = _uv_places(obj, [0])[1][0]
+            assert len(pole) == (1 if gap == 0.0 else FAN), (limit, gap, pole)       # one corner per triangle
+            _uvs, places = _uv_places(obj, arc)                                     # the arc sewn and straight
+            assert all(len(p) == 1 for p in places.values()), (limit, gap)
+            assert len({round(uv.y, 6) for uvs in _uvs.values() for uv in uvs}) == 1, (limit, gap)
+        assert worst[0] > 2.0, (limit, worst)
+        assert all(b < a - 1e-6 for a, b in zip(worst, worst[1:])), (limit, worst)
+        assert worst[-1] < 1.001, (limit, worst)
+    # the pole cannot be the straight side (Shorter Side), and under Both nothing is free: Gap changes nothing
+    for sides in ("SHORTER", "BOTH"):
+        obj = _fan()
+        assert _run(mode="FIT", straight_sides=sides, stretch_limit=100.0, gap=0.0) == {"FINISHED"}
+        before = _uv_state(obj)
+        assert _run(mode="FIT", straight_sides=sides, stretch_limit=100.0, gap=0.5) == {"FINISHED"}
+        assert _uv_state(obj) == before, sides
+        assert len(_uv_places(obj, [0])[1][0]) == 1, sides
+
+
+def test_the_modal_marks_the_vertices_gap_broke_open():
+    obj = _washer()
+    op = _modal_on(obj, mode="FIT", straight_sides="LONGER", stretch_limit=3.0)
+    assert op._gap_marks() == []                                             # Gap 0: nothing marked
+    op._modal(bpy.context, _KeyPress("WHEELUPMOUSE", alt=True, shift=True))
+    marks = op._gap_marks()
+    inner = [obj.matrix_world @ obj.data.vertices[v].co for v in range(WASHER, 2 * WASHER)]
+    # every inner (free) vertex its two faces now part, the seam vertex aside (its corners lay apart already)
+    assert len(marks) == WASHER - 1, len(marks)
+    assert all(any((m - p).length < 1e-6 for p in inner) for m in marks)
+    op._modal(bpy.context, _KeyPress("WHEELDOWNMOUSE", alt=True, shift=True))
+    assert op.gap == 0.0 and op._gap_marks() == []
+    op._modal(bpy.context, _KeyPress("ESC"))
+    obj = _fan()                                                              # a fan: only its pole
+    op = _modal_on(obj, mode="FIT", straight_sides="LONGER", gap=0.2)
+    marks = op._gap_marks()
+    assert len(marks) == 1 and marks[0].length < 1e-6, marks
+    op._modal(bpy.context, _KeyPress("Q"))                                    # Shorter Side: nothing broken
+    assert op.straight_sides == "SHORTER" and op._gap_marks() == []
+    op._modal(bpy.context, _KeyPress("ESC"))
+
+
 TESTS = [
-    test_a_cut_made_after_a_piece_shape_keeps_it_on_the_pieces_holding_its_faces,
-    test_confirm_after_piece_shapes_equals_execute,
+    test_gap_breaks_the_free_side_of_a_flat_washer,
+    test_gap_breaks_the_pole_of_a_triangle_fan,
+    test_the_modal_marks_the_vertices_gap_broke_open,
+    test_gap_changes_nothing_under_both_or_none_straight_sides,
+    test_gap_breaks_an_open_strip_with_one_straight_side,
+    test_shift_alt_wheel_steps_gap_and_esc_restores_it,
+    test_a_side_picked_in_v_stays_on_the_piece_holding_its_face_after_a_cut,
+    test_confirm_after_side_picks_equals_execute,
     test_a_cut_loop_runs_through_triangles_and_ngons_from_rail_to_rail,
     test_the_view_draws_the_hover_wide_and_the_selection_opaque,
     test_lmb_cuts_add_up_on_every_piece_kind_and_a_click_takes_back_one,
-    test_near_an_edge_lmb_cuts_away_from_it_selects_and_the_hover_shows_what_it_acts_on,
+    test_near_an_edge_lmb_cuts_away_from_it_nothing_and_the_hover_shows_what_it_acts_on,
     test_the_lines_are_drawn_in_the_colours_of_what_they_are,
     test_a_line_the_layout_cannot_keep_is_refused_with_a_warning,
     test_fit_straight_strip,
@@ -4232,19 +4508,22 @@ TESTS = [
     test_align_row_shows_only_where_a_piece_is_unfolded_at_its_real_shape,
     test_other_layouts_do_not_depend_on_align,
     test_align_is_no_shared_setting,
-    test_q_and_w_on_a_selected_piece_change_only_that_piece,
-    test_w_on_a_selected_one_face_wide_strip_stands_its_ends_upright,
-    test_piece_shapes_are_kept_for_redo_and_a_fresh_run_starts_from_the_defaults,
-    test_lmb_over_nothing_changes_nothing_and_only_enter_confirms,
-    test_e_and_a_keep_the_piece_shapes,
-    test_esc_restores_the_piece_shapes_and_the_uvs,
+    test_q_and_w_set_every_piece,
+    test_w_on_a_one_face_wide_strip_stands_its_ends_upright,
+    test_v_lmb_sets_the_long_side_nearest_the_cursor_of_one_strip,
+    test_v_alt_lmb_still_picks_one_edge_and_not_a_side,
+    test_straight_sides_are_drawn_bold_and_show_which_side_straight_sides_picks,
+    test_side_picks_are_kept_for_redo_and_a_fresh_run_starts_from_the_defaults,
+    test_lmb_away_from_the_edges_changes_nothing_and_only_enter_confirms,
+    test_e_and_a_keep_the_side_picks,
+    test_esc_restores_the_side_picks_and_the_uvs,
     test_hud_rows_follow_the_state,
     test_v_picking_shows_its_line_in_the_hud_header,
     test_help_starts_collapsed,
     test_shape_settings_are_shared_and_side_picks_are_not,
     test_every_shape_combination_finishes_on_the_bent_ngons_and_a_wide_patch,
     test_old_last_used_values_of_the_removed_properties_are_ignored,
-    test_double_click_selects_and_cuts_like_a_press,
+    test_double_click_cuts_like_a_press_and_never_confirms,
     test_a_rectangular_frame_is_four_islands_of_one_face,
     test_lmb_cuts_only_within_the_pick_distance_of_an_edge,
     test_the_wheel_changes_balance_and_stretch_limit_in_every_state,

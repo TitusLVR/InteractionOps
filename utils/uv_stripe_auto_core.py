@@ -22,6 +22,7 @@ from dataclasses import dataclass, replace
 
 from .uv_stripe_balance_core import DEFAULT_BALANCE, balance_value, folded_faces, is_wide, line_key, start_end
 from .uv_stripe_core import CACHES, STRETCH_TOLERANCE, Strip, align_edge_in, face_stretch, lay_piece, real_pair
+from .uv_stripe_gap_core import GAP_SIDES, one_face_wide
 from .uv_stripe_select_core import bend_cut_rungs, slice_strip
 
 AUTO_ANGLE = math.radians(0.5)
@@ -65,6 +66,13 @@ def _path_length(strip: Strip, path: list[int]) -> float:
     return sum(math.dist(strip.verts[a], strip.verts[b]) for a, b in zip(path, path[1:]))
 
 
+def _rail_length(strip: Strip, path: list[int]) -> float:
+    """The 3D length of a rail: a closed strip's whole loop, closing edge included."""
+    if strip.closed and len(path) > 1:
+        return _path_length(strip, [*path, path[0]])
+    return _path_length(strip, path)
+
+
 def _end_paths(strip: Strip) -> tuple[list[int], list[int]]:
     return ([strip.near[0], *strip.sides[0], strip.far[0]], [strip.near[-1], *strip.sides[1], strip.far[-1]])
 
@@ -88,7 +96,7 @@ def default_shape(strip: Strip, straight_sides: str = "BOTH", ends: str = "SLANT
         raise ValueError(f"no shape with straight sides {straight_sides!r} and ends {ends!r}")
     near = far = straight_sides == "BOTH"
     if straight_sides in ("LONGER", "SHORTER"):
-        lengths = (_path_length(strip, strip.near), _path_length(strip, strip.far))
+        lengths = (_rail_length(strip, strip.near), _rail_length(strip, strip.far))
         near_longer = lengths[0] >= lengths[1] - TIE * max(lengths)
         near_shorter = lengths[0] <= lengths[1] + TIE * max(lengths)
         near = near_longer if straight_sides == "LONGER" else near_shorter
@@ -166,6 +174,18 @@ def _ends_mode(strip: Strip, shape: Shape) -> str:
     return "FREE"
 
 
+def pole_rail(strip: Strip) -> str | None:
+    """The rail ("near" or "far") of open ``strip`` that is a single vertex, the pole its faces fan round (a
+    triangle fan read as a strip: the arc one rail, the pole the other); None when neither is, or for a closed
+    strip."""
+    if strip.closed:
+        return None
+    for name in ("near", "far"):
+        if len(set(getattr(strip, name))) == 1 and len(set(getattr(strip, "far" if name == "near" else "near"))) > 1:
+            return name
+    return None
+
+
 def candidates(strip: Strip, shape: Shape) -> list[Choice]:
     """The layouts that keep ``shape`` on an open piece, in the order a tie is settled in. No rail: "SHAPE" (the
     unfold). Free ends keep their real slant: no layout that stands them upright is a candidate then. So both
@@ -173,16 +193,21 @@ def candidates(strip: Strip, shape: Shape) -> list[Choice]:
     balanced; one end upright: balanced. One rail: balanced with that rail. Balanced takes the ends as asked
     ("FREE", "BOTH", "START" or "END", ``uv_stripe_balance_core.balanced_uvs``). With lines picked straight
     (``Strip.lines``) a layout other than balanced counts only when it keeps them (``_measure``), and no rail adds
-    balanced with no rail after the unfold."""
+    balanced with no rail after the unfold. One rail whose other rail is a single vertex (a fan round a pole)
+    counts as both rails for the straight-row layouts: a rail of one vertex is straight whatever is done, and
+    a balanced layout refuses a strip whose ends touch."""
     rails = shape.rails
     if rails == "NONE":
         # with lines picked straight, the balanced layout with no rail keeps them where the unfold does not
         return [("SHAPE", "BOTH", "FREE")] + ([("BALANCED", "NONE", "FREE")] if strip.lines else [])
     ends = _ends_mode(strip, shape)
     out: list[Choice] = []
-    if rails == "BOTH" and ends == "FREE":
+    rows = rails
+    if rails in ("NEAR", "FAR") and pole_rail(strip) == ("far" if rails == "NEAR" else "near"):
+        rows = "BOTH"
+    if rows == "BOTH" and ends == "FREE":
         out.append(("TRUE", "BOTH", "FREE"))
-    elif rails == "BOTH" and ends == "BOTH":
+    elif rows == "BOTH" and ends == "BOTH":
         out += [("STRAIGHT", "BOTH", "BOTH"), ("EVEN", "BOTH", "BOTH")]
     out.append(("BALANCED", rails, ends))
     return out
@@ -543,11 +568,69 @@ def lay_shaped(piece: Strip, straight_sides: str = "BOTH", ends: str = "SLANTED"
     return choice
 
 
+def free_rail(piece: Strip, straight_sides: str = "BOTH", ends: str = "SLANTED", picks=()) -> str | None:
+    """The long side of laid-out ``piece`` Gap breaks open (``uv_stripe_gap_core``): "near", "far" or None. Only
+    under ``straight_sides`` "LONGER" or "SHORTER", on a piece one face wide that keeps a rail straight: the rail
+    opposite the one the settings and the picked sides ask straight (``picked_shape``) when the layout keeps
+    that one straight, else the rail opposite the one rail the layout keeps straight; None when the layout keeps
+    no rail or both and the settings ask for both. A closed piece is laid out with both rails straight: its rail
+    the settings do not ask straight (``default_shape``) is the free one. On a fan (``pole_rail``) only the pole
+    can be free, its arc straight and sewn: with the pole asked straight nothing is free."""
+    if straight_sides not in GAP_SIDES or not one_face_wide(piece):
+        return None
+    try:
+        want = picked_shape(piece, default_shape(piece, straight_sides, ends), picks)[0]
+    except ValueError:
+        return None
+    laid = Shape(True, True) if piece.closed else laid_shape(piece)
+    free = None
+    if want.rails in ("NEAR", "FAR") and getattr(laid, want.rails.lower()):
+        free = "far" if want.near else "near"
+    elif laid.rails in ("NEAR", "FAR"):
+        free = "far" if laid.near else "near"
+    pole = pole_rail(piece)
+    if pole is not None and free != pole:
+        return None         # a rail of one vertex has no edge to set a face on: it cannot be the sewn one
+    return free
+
+
 def ends_picked(strip: Strip, picks=()) -> bool:
     """Whether one of ``picks`` (as ``picked_shape`` reads them) sets an end of ``strip``."""
     sides = piece_sides(strip)
     return any(fid in strip.faces and _picked_side(sides, fid, edge) in ("end0", "end1")
                for fid, edge, _straight in picks)
+
+
+def _segment_distance(p, a, b) -> float:
+    ax, ay = a
+    dx, dy = b[0] - ax, b[1] - ay
+    length = dx * dx + dy * dy
+    t = 0.0 if length <= 0.0 else min(max(((p[0] - ax) * dx + (p[1] - ay) * dy) / length, 0.0), 1.0)
+    return math.hypot(p[0] - ax - t * dx, p[1] - ay - t * dy)
+
+
+def nearest_rail(cursor, rails) -> tuple[str, int] | None:
+    """The long side (rail) of one piece a side pick (V) takes at ``cursor``, an (x, y) point on screen.
+    ``rails``: {side name ("near", "far"): [((x, y), (x, y)) or None, ...]}, each rail's edges on screen in path
+    order (None for an edge not on screen). Returns (side name, edge position) of the edge nearest to the
+    cursor, the near rail on a tie; None when no edge is on screen."""
+    best = None
+    for name in ("near", "far"):
+        for k, segment in enumerate(rails.get(name, ())):
+            if segment is None:
+                continue
+            d = _segment_distance(cursor, *segment)
+            if best is None or d < best[0] - TIE:
+                best = (d, name, k)
+    return None if best is None else (best[1], best[2])
+
+
+def side_toggled(picks, side_edges, pick) -> list:
+    """``picks`` ((face, edge, straight) in order, as one object's ``side_picks`` holds them) with ``pick`` set
+    on the side whose edges are ``side_edges``: every earlier pick of an edge of that side dropped (it would be
+    overruled anyway), ``pick`` appended."""
+    own = set(side_edges)
+    return [p for p in picks if p[1] not in own] + [tuple(pick)]
 
 
 _RAIL_SIDES = {"BOTH": (True, True), "NEAR": (True, False), "FAR": (False, True), "NONE": (False, False)}

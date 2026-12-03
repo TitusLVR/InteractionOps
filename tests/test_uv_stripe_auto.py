@@ -337,6 +337,42 @@ def test_picks_set_sides_of_their_own_piece_later_over_earlier():
     assert picked_shape(strip, Shape(), [(near_face, (0, 4), False)]) == (Shape(), False)  # no side edge
 
 
+def _rails_on_screen(strip):
+    """The rails of ``strip`` (lying in z = 0) as ``nearest_rail`` takes them: x, y as the screen."""
+    return {name: [(strip.verts[a][:2], strip.verts[b][:2]) for (a, b), _fid in piece_sides(strip)[name]]
+            for name in ("near", "far")}
+
+
+def test_nearest_rail_takes_the_long_side_nearest_the_cursor_and_its_nearest_edge():
+    strip = _straight_strip(4)            # near rail at y = 0, far rail at y = 1, x from 0 to 4
+    rails = _rails_on_screen(strip)
+    assert auto.nearest_rail((0.5, 0.2), rails) == ("near", 0)
+    assert auto.nearest_rail((3.5, 0.8), rails) == ("far", 3)
+    assert auto.nearest_rail((2.2, -5.0), rails) == ("near", 2)        # off the strip: still the nearer rail
+    assert auto.nearest_rail((1.5, 0.5), rails)[0] == "near"           # a tie: the near rail
+    assert auto.nearest_rail((1.0, 1.0), {"near": [None], "far": [None]}) is None   # nothing on screen
+    assert auto.nearest_rail((1.0, 0.0), {"near": [None, None], "far": rails["far"]})[0] == "far"
+
+
+def test_a_side_pick_sets_the_nearest_rail_and_a_second_pick_frees_it():
+    strip = _straight_strip(4)
+    sides = piece_sides(strip)
+    name, k = auto.nearest_rail((2.5, 0.9), _rails_on_screen(strip))
+    assert name == "far"
+    edge, fid = sides[name][k]
+    picks = auto.side_toggled([], [e for e, _f in sides["far"]], (fid, edge, False))
+    assert picked_shape(strip, Shape(), picks) == (Shape(True, False), True)
+    # the same side picked again from another of its edges replaces the first pick: one pick per side
+    edge2, fid2 = sides["far"][0]
+    picks = auto.side_toggled(picks, [e for e, _f in sides["far"]], (fid2, edge2, True))
+    assert picks == [(fid2, edge2, True)] and picked_shape(strip, Shape(), picks)[0] == Shape()
+    # a pick of the other rail is kept
+    near_edge, near_face = sides["near"][1]
+    picks = auto.side_toggled(picks, [e for e, _f in sides["near"]], (near_face, near_edge, False))
+    assert picks == [(fid2, edge2, True), (near_face, near_edge, False)]
+    assert picked_shape(strip, Shape(), picks)[0] == Shape(False, True)
+
+
 def test_lay_shaped_puts_the_picks_on_the_settings_and_keeps_a_picked_rail():
     strip = _wedge_quad(3.0)
     sides = piece_sides(strip)

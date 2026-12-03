@@ -443,7 +443,7 @@ def test_ends_stand_the_walls_cross_edges_vertical():
     assert _wall_uv_ranges(obj) == ((0.0, 1.0), (0.0, 0.23))
     obj = _plane_rect(4.0, 1.0)
     _select_all_faces(obj)
-    _stripe_settings(ends="BOTH", stretch_limit=100.0)
+    _stripe_settings(ends="BOTH", stretch_limit=3.0)
     _inset(thickness=0.2, use_uv_stripe=True)
     assert _wall_uv_ranges(obj) == ((0.0, 1.0), (0.0, 0.51))     # no tear: the four walls lie end to end
     assert max(max(errors) for _ratios, errors in _wall_metrics(obj)) < 1e-4
@@ -553,7 +553,7 @@ def test_uv_stripe_settings_drive_the_inset():
         obj = _plane_rect(4.0, 1.0)
         _select_all_faces(obj)
         _stripe_settings(**STRIPE_BASELINE)               # the settings persist: back to the baseline first
-        _stripe_settings(stretch_limit=100.0, **settings)
+        _stripe_settings(stretch_limit=3.0, **settings)
         _inset(thickness=0.2, use_uv_stripe=True)
         assert _wall_uv_ranges(obj) == ((0.0, 1.0), (0.0, v_max)), (settings, _wall_uv_ranges(obj))
         assert (max(max(errors) for _ratios, errors in _wall_metrics(obj)) < 1e-4) == true_shape, settings

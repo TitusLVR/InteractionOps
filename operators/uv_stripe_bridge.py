@@ -18,6 +18,7 @@ from bmesh.types import BMFace
 from ..utils import uv_stripe_auto_core as auto_core
 from ..utils import uv_stripe_balance_core as balance_core
 from ..utils import uv_stripe_core as core
+from ..utils import uv_stripe_gap_core as gap_core
 from ..utils import uv_stripe_select_core as select_core
 
 
@@ -135,6 +136,8 @@ def apply_stripes(
     active: int | None = None,
     active_fit: str = "BOTH",
     offset: tuple[str, float, int] = ("NONE", 0.0, 0),
+    gap: float = 0.0,
+    broken: list | None = None,
 ) -> bool:
     """Lay every strip out and write its UVs onto its faces' corners in the active UV layer.
 
@@ -167,6 +170,11 @@ def apply_stripes(
     ``offset`` (axis, limit, seed) then shifts every strip but the active one by a
     random amount (``uv_stripe_core.random_offsets``), the same for the same seed.
 
+    ``gap`` (0 to 1) breaks every strip's ``free_rail`` open before it is placed
+    (``uv_stripe_gap_core.broken_uvs``), its extents grown to hold the moved corners
+    (``uv_stripe_gap_core.broken_extent``); 0 leaves every strip as laid out. ``broken`` (a list) gets, per
+    strip in order, the vertex ids that break opened (``uv_stripe_gap_core.break_open``; empty when none).
+
     Raises ``ValueError`` before writing anything when ``contexts`` does not hold
     one entry per strip, or when the core cannot lay a strip out.
     """
@@ -181,6 +189,15 @@ def apply_stripes(
     maps = [core.stripe_uvs(s) for s in strips]
     lengths = [core.strip_extent(s) for s in strips]
     heights = [core.strip_v_extent(s) for s in strips]
+    opened = [frozenset()] * len(strips)
+    if gap > 0.0:
+        for i, s in enumerate(strips):
+            if s.free_rail is not None:
+                layout, opened[i] = gap_core.break_open(s, maps[i], s.free_rail, gap, heights[i])
+                if layout is not maps[i]:
+                    maps[i], lengths[i], heights[i] = gap_core.broken_extent(layout, lengths[i], heights[i])
+    if broken is not None:
+        broken.extend(opened)
     return apply_maps(bm, maps, lengths, heights, faces, mode, contexts, fit_groups, vertical, active, active_fit,
                       offset)
 
@@ -287,9 +304,7 @@ class ShapeRules:
     ``uv_stripe_balance_core.balance_value``), the sides picked by hand (``picks``: (face id, sorted vertex-id pair, straight), see
     ``uv_stripe_auto_core.picked_shape``) and what a piece unfolded at its real shape runs along (``align``,
     ``align_edges``: vertex-id pairs, ``uv_stripe_core.lay_piece``), the lines picked straight (``lines``:
-    (axis, vertex ids), ``uv_stripe_core.Strip.lines``) and the values set for some pieces alone (``overrides``:
-    (kind, value, face ids), kind "SIDES" a Straight Sides value or "ENDS" an Ends value, for every piece holding
-    one of those faces, later over earlier; relaxed by ``stretch_limit`` like the values set for all)."""
+    (axis, vertex ids), ``uv_stripe_core.Strip.lines``). One set of values for every piece."""
 
     straight_sides: str = "BOTH"
     ends: str = "SLANTED"
@@ -299,19 +314,10 @@ class ShapeRules:
     align: str = "AUTO"
     align_edges: tuple = ()
     lines: tuple = ()
-    overrides: tuple = ()
 
     def values(self, piece: core.Strip) -> tuple[str, str]:
-        """(Straight Sides, Ends) for ``piece``: the last of ``overrides`` of each kind holding a face of it, else
-        the values set for all."""
-        sides, ends = self.straight_sides, self.ends
-        for kind, value, faces in self.overrides:
-            if not faces.isdisjoint(piece.faces):
-                if kind == "SIDES":
-                    sides = value
-                elif kind == "ENDS":
-                    ends = value
-        return sides, ends
+        """(Straight Sides, Ends) for ``piece``: the values set for every piece."""
+        return self.straight_sides, self.ends
 
     def shape(self, piece: core.Strip):
         """What must be straight on ``piece`` by these rules: the settings (``values``), the picked sides on top
@@ -342,6 +348,7 @@ class ShapeRules:
         sides, ends = self.values(piece)
         auto_core.lay_shaped(piece, sides, ends, self.stretch_limit, self.balance, self.picks, self.align,
                              self.align_edges)
+        piece.free_rail = auto_core.free_rail(piece, sides, ends, self.picks)    # what Gap breaks open
 
 
 def _auto_split(strip: core.Strip, cuts, skip_cuts, bend_tears, rules: ShapeRules) -> tuple[list[core.Strip], str | None]:
@@ -388,7 +395,7 @@ def prepare_strip(
     strip: core.Strip, faces: dict[int, BMFace], straight_sides: str = "BOTH", ends: str = "SLANTED",
     extra_cuts=(), break_edge: tuple[int, int] | None = None, manual_cuts=(), skip_cuts=(), bend_tears=None,
     align: str = "AUTO", align_edges=(), stretch_limit: float = auto_core.DEFAULT_STRETCH_LIMIT,
-    balance: float = core.DEFAULT_BALANCE, side_picks=(), lines=(), overrides=(),
+    balance: float = core.DEFAULT_BALANCE, side_picks=(), lines=(),
 ) -> tuple[list[tuple[core.Strip, dict[int, BMFace]]], str | None]:
     """The final pieces of one built strip, with their faces by id, and why a requested tear was not made.
 
@@ -419,13 +426,9 @@ def prepare_strip(
     are the lines picked straight (``ShapeRules.lines_in``): every piece
     keeps those of its vertices on one shared v ("ALONG") or u ("ACROSS") through every shape Stretch Limit
     relaxes it to.
-
-    ``overrides`` ((kind, value, face ids), ``ShapeRules.overrides``) set Straight Sides or Ends for the pieces
-    holding those faces alone.
     """
     rules = ShapeRules(straight_sides, ends, stretch_limit, balance, tuple(side_picks), align, tuple(align_edges),
-                       tuple((line[0], frozenset(line[1]), *line[2:]) for line in lines),
-                       tuple((kind, value, frozenset(faces)) for kind, value, faces in overrides))
+                       tuple((line[0], frozenset(line[1]), *line[2:]) for line in lines))
     broken = None
     if break_edge is not None and strip.closed:
         cut_edges = [select_core.rung_edge(strip, k) for k in manual_cuts]
@@ -512,6 +515,7 @@ class StripeSettings:
     ends: str
     stretch_limit: float
     balance: float
+    gap: float
     split_at_seams: bool
     mark_seams: bool
     offset_axis: str
@@ -544,7 +548,7 @@ class StripeSettings:
                 "balance": self.balance}
 
 
-def finish_stripes(bm, pieces, contexts, groups, settings: StripeSettings) -> bool:
+def finish_stripes(bm, pieces, contexts, groups, settings: StripeSettings, broken: list | None = None) -> bool:
     """Place the prepared (strip, faces by id) pieces and set their seams, as ``settings`` say; the one
     placement step of UV Stripe, Inset and Edge Slide. Every piece is its own strip, also the parts of an island
     cut into strips: Fit stacks them like any strips.
@@ -554,7 +558,8 @@ def finish_stripes(bm, pieces, contexts, groups, settings: StripeSettings) -> bo
     without one; the caller decides whether to say so). The placement is
     ``apply_stripes`` (mode, Fit to Active, Orientation, Random Offset along or across
     the strip), the seams ``match_piece_seams`` with Mark Seams. Returns whether the
-    pieces were fitted to an active one. Raises ValueError as ``apply_stripes`` does.
+    pieces were fitted to an active one. ``broken`` (a list) gets each piece's vertex ids Gap broke open, as
+    ``apply_stripes`` gives them. Raises ValueError as ``apply_stripes`` does.
     """
     faces = {}
     for _strip, piece_faces in pieces:
@@ -566,7 +571,8 @@ def finish_stripes(bm, pieces, contexts, groups, settings: StripeSettings) -> bo
     fitted = apply_stripes(
         bm, [strip for strip, _faces in pieces], faces, settings.mode, contexts, fit_groups=groups,
         vertical=vertical, active=active, active_fit=settings.active_fit,
-        offset=(offset_axis(settings.offset_axis, vertical), settings.offset_limit, settings.offset_seed))
+        offset=(offset_axis(settings.offset_axis, vertical), settings.offset_limit, settings.offset_seed),
+        gap=settings.gap, broken=broken)
     if settings.mark_seams:
         match_piece_seams(pieces)
     return fitted

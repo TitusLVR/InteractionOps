@@ -15,11 +15,9 @@ Invoked (a key, a menu, a pie) the operator starts its interactive mode with the
 ``execute`` (the redo panel, scripts) lays the strips out at once with the options it holds. In the
 interactive mode every option has a key, and every change restores
 the UVs and seams the selected faces had and lays them out again, so the UV editor
-follows live; the viewport shows the four sides of every piece, straight or free.
-LMB on a face selects its piece (Shift + LMB adds or removes one); Q and W then set
-Straight Sides and Ends for the selected pieces alone (``piece_shapes``), and with
-nothing selected for every piece. Enter / Space keep the result (one undo step), Esc /
-RMB put the snapshot back. LMB near an edge cuts the loop across the strip through it, or mends the
+follows live; the viewport shows the four sides of every piece, the straight ones
+bold. Q and W cycle Straight Sides and Ends, one set of values for every piece.
+Enter / Space keep the result (one undo step), Esc / RMB put the snapshot back. LMB near an edge cuts the loop across the strip through it, or mends the
 cut it lies on; Ctrl + LMB that one edge. Cuts add up: every click on a loop not cut
 yet adds a cut, a click on a cut takes back exactly that one. On a strip several faces
 wide the island is torn along the loop (``island_cuts``). On a strip one face wide the
@@ -30,11 +28,13 @@ elsewhere the click removes that break, marks or unmarks a cut by hand
 closed band several faces wide every cut is a break of the band: the first opens it,
 every further one cuts it again. LMB on an automatic junction cut or on Auto's tear of
 a strip several faces wide (``_tear_wide``) takes it back the same way, and restores it.
-V picks lines to straighten (``straight_lines``): LMB the loop through the edge under
-the cursor, Alt + LMB that one edge; a line running along the strip is laid on one
-horizontal line in UV, one across it on one vertical line, under every Straight Sides
-and through every shape Stretch Limit relaxes a piece to. Under Straight Sides None
-the clicked edge is also the edge its piece is aligned to (``align_edges``); G cycles
+V picks what to straighten on one strip: LMB sets the long side (rail) nearest the
+cursor on the piece under it straight or free (``side_picks``, on top of Straight
+Sides for that piece alone); Alt + LMB lays that one edge straight
+(``straight_lines``): along the strip on one horizontal line in UV, across it on one
+vertical line, under every Straight Sides and through every shape Stretch Limit
+relaxes a piece to. Under Straight Sides None the edge is also the edge its piece is
+aligned to (``align_edges``); G cycles
 what the pieces unfolded at their real shape are aligned to (``shape_align``). The
 cuts and the straightened lines are drawn while the operator runs; the loop, edge or
 side a click would change is drawn before the click, with the outline of the piece it
@@ -71,8 +71,8 @@ from ..ui.draw.theme import state_from_role
 from ..ui.hud import HUDOverlay, HUDParam, MoreOptions, build_help, capture_event, more_options_property
 from ..ui.hud.more import MORE_OPTIONS_HELP
 from ..utils import (
-    picking, uv_pipe_core, uv_stripe_auto_core, uv_stripe_balance_core, uv_stripe_core, uv_stripe_select_core,
-    uv_stripe_split_core,
+    picking, uv_pipe_core, uv_stripe_auto_core, uv_stripe_balance_core, uv_stripe_core, uv_stripe_gap_core,
+    uv_stripe_select_core, uv_stripe_split_core,
 )
 from . import uv_stripe_bridge
 
@@ -83,7 +83,8 @@ ENDS_CYCLE = [item[0] for item in uv_stripe_bridge.ENDS_ITEMS]
 ENDS_NAMES = {item[0]: item[1] for item in uv_stripe_bridge.ENDS_ITEMS}
 BALANCE_JUMPS = (0.0, 0.5, 1.0)      # B: the slider's two ends and its middle
 BALANCE_STEP, BALANCE_FINE_STEP = 0.1, 0.02
-STRETCH_WHEEL_MIN = 1.05     # Alt + Wheel stops here: at 1.0 every piece would relax to its real shape
+STRETCH_MAX = 100.0         # the Stretch Limit's top value: the slider shows up to 3, a typed value or Alt + Wheel goes on to here
+STRETCH_WHEEL_MIN = 1.05    # Alt + Wheel stops here: at 1.0 every piece would relax to its real shape
 REFINE_IDLE = 0.15           # s the wheel must be still before the cold solve runs
 REFINE_SLICE = 0.03          # s of cold solve per timer event
 CORNER_PICK_RADIUS = 30.0    # px (times the interface scale): how near a boundary vertex the cursor must be
@@ -96,6 +97,7 @@ OFFSET_CYCLE = [item[0] for item in uv_stripe_bridge.OFFSET_ITEMS]
 OFFSET_NAMES = {item[0]: item[1] for item in uv_stripe_bridge.OFFSET_ITEMS}
 LIMIT_STEP = 0.05
 STRETCH_STEP, STRETCH_FINE_STEP = 0.05, 0.01
+GAP_STEP = 0.01              # Shift + Alt + Wheel: one step of Gap
 ALIGN_ITEMS = [
     ("AUTO", "Auto", "Run the piece along its straighter row: that row's one edge longer than half the row, else "
                      "the line from the row's first to its last vertex"),
@@ -312,44 +314,6 @@ def _dump_sides(data):
     return json.dumps(data, sort_keys=True) if data else ""
 
 
-SHAPE_KINDS = {"SIDES": ("straight_sides", uv_stripe_auto_core.STRAIGHT_SIDES),
-               "ENDS": ("ends", uv_stripe_auto_core.END_CHOICES)}
-
-
-def _parse_shapes(text):
-    """``piece_shapes`` as {object name: [(kind, value, [face index, ...]), ...]} in order; an entry that is
-    malformed, of an unknown kind or value, reads as none."""
-    try:
-        data = json.loads(text) if text else {}
-    except ValueError:
-        return {}
-    if not isinstance(data, dict):
-        return {}
-    out = {}
-    for name, entries in data.items():
-        if not isinstance(entries, list):
-            continue
-        kept = []
-        for entry in entries:
-            if not (isinstance(entry, list) and len(entry) == 3 and entry[0] in SHAPE_KINDS
-                    and entry[1] in SHAPE_KINDS[entry[0]][1] and isinstance(entry[2], list)):
-                continue
-            faces = [f for f in entry[2] if isinstance(f, int) and not isinstance(f, bool)]
-            if faces:
-                kept.append((entry[0], entry[1], faces))
-        if kept:
-            out[name] = kept
-    return out
-
-
-def _dump_shapes(data):
-    """{object name: [(kind, value, [face index, ...]), ...]} as the JSON ``piece_shapes`` holds; "" for none."""
-    data = {name: [[kind, value, sorted(faces)] for kind, value, faces in entries if faces]
-            for name, entries in data.items()}
-    data = {name: entries for name, entries in data.items() if entries}
-    return json.dumps(data, sort_keys=True) if data else ""
-
-
 @dataclass
 class _Result:
     """What one layout pass did, over every object in Edit Mode."""
@@ -383,6 +347,7 @@ class _Result:
     bend_tears: dict = field(default_factory=dict)
     seam_tears: dict = field(default_factory=dict)
     skipped_tears: list = field(default_factory=list)   # world-space segments of the skipped tears
+    gap_points: list = field(default_factory=list)      # world-space points of the vertices Gap broke open
     # per object name: {edge index: set of piece numbers} for every edge of a laid-out piece's faces (an align edge
     # pick); an edge the strip is torn at lies in both its pieces
     align_pieces: dict = field(default_factory=dict)
@@ -476,15 +441,15 @@ class _Side:
     points: list
 
 
-def _collect_stretched(result, bm, pieces, matrix):
+def _collect_stretched(result, bm, pieces, matrix, gap=0.0):
     """Count the laid-out faces their final UVs stretch and keep the world-space segments of their edges, each
     edge once. An open piece (its stretch does not change with a turn, a shift or one scale) takes its stretch from the measure its layout was chosen by
     (``uv_stripe_auto_core.measure``, remembered); any other face is measured on its final UVs
-    (``uv_stripe_bridge.stretched_faces``)."""
+    (``uv_stripe_bridge.stretched_faces``), and so is a piece Gap breaks open (``gap`` above 0, its ``free_rail`` set)."""
     stretched, measure_now = [], []
     for n, (strip, piece_faces) in enumerate(pieces):
         known = None
-        if not strip.closed:
+        if not strip.closed and not (gap > 0.0 and strip.free_rail is not None):
             try:
                 known = uv_stripe_auto_core.measure(strip, (strip.layout, strip.rails, strip.ends), strip.balance)[0]
             except ValueError:
@@ -609,7 +574,22 @@ def _collect_preview(result, pieces, matrix):
                 result.tears.extend(ends)
 
 
-PICK_LINE_TOL = 1e-5     # a line whose UVs spread by less than this of its piece's UV size is straight already
+def _collect_gap_points(result, pieces, broken, matrix):
+    """World-space points of the vertices Gap broke open (``broken``: each piece's vertex ids, as
+    ``uv_stripe_bridge.finish_stripes`` gave them from the break it made), each vertex once."""
+    seen = set()
+    for (_strip, faces), ids in zip(pieces, broken):
+        if not ids:
+            continue
+        wanted = {uv_stripe_core.real_vertex(v) for v in ids}
+        for f in faces.values():
+            for v in f.verts:
+                if v.index in wanted and v.index not in seen:
+                    seen.add(v.index)
+                    result.gap_points.append(matrix @ v.co)
+
+
+PICK_LINE_TOL = 1e-5    # a line whose UVs spread by less than this of its piece's UV size is straight already
 
 
 def _collect_picks(result, bm, obj, pieces, edge_of, vertical, island_of):
@@ -708,6 +688,12 @@ def _vivid(theme, role):
     return (r, g, b, max(a, VIVID_ALPHA))
 
 
+def _bold_width(theme) -> float:
+    """The theme's widest line width over the line states: the straight sides are drawn at it, so the side
+    Straight Sides picks reads at a glance next to the free sides' plain width."""
+    return max(theme.width(state) for state in ("default", "closest", "active", "locked", "preview", "error"))
+
+
 def _spread_in(pos, vertices, k) -> float:
     values = [pos[v][k] for v in vertices if v in pos]
     return max(values) - min(values) if values else 0.0
@@ -759,7 +745,8 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         ),
         default=uv_stripe_auto_core.DEFAULT_STRETCH_LIMIT,
         min=1.0,
-        max=3.0,
+        soft_max=3.0,
+        max=STRETCH_MAX,
         step=5,
         precision=2,
     )
@@ -771,6 +758,20 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         max=1.0,
         step=10,
         precision=2,
+    )
+    gap: FloatProperty(
+        name="Gap",
+        description=(
+            "Under Straight Sides Longer Side or Shorter Side: break the free long side open in UV, so its faces "
+            "are not stretched. The straight side stays sewn; each face gets its own corners on the free side, "
+            "pulled apart by this fraction of the strip's height, up to where every face has its real shape. "
+            "0 leaves the free side sewn"
+        ),
+        default=0.0,
+        min=0.0,
+        max=1.0,
+        step=1,
+        precision=3,
     )
     split_at_seams: BoolProperty(
         name="Split at Seams",
@@ -860,22 +861,12 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         default="",
         options={"HIDDEN", "SKIP_SAVE"},
     )
-    # The sides set straight or free by hand, as JSON {object name: [[face index, edge index, straight], ...]}: each
-    # sets the side holding that edge of the piece holding that face, later over earlier. The interactive mode no
-    # longer sets them (pieces are selected and Q / W act on them, ``piece_shapes``); a value kept by an older run's
-    # redo still lays out as it did.
+    # The sides set straight or free by hand (V, LMB on a strip), as JSON {object name: [[face index, edge index,
+    # straight], ...]}: each sets the side holding that edge of the piece holding that face, later over earlier.
+    # Kept for redo like the edges above, dropped on a new run.
     side_picks: StringProperty(
         name="Picked Sides",
         description="The sides of the pieces clicked straight or free in the interactive mode",
-        default="",
-        options={"HIDDEN", "SKIP_SAVE"},
-    )
-    # Straight Sides and Ends set for some pieces alone (Q / W with pieces selected), as JSON {object name: [[kind,
-    # value, [face index, ...]], ...]}: kind "SIDES" (a Straight Sides value) or "ENDS" (an Ends value) for every
-    # piece holding one of the faces, later over earlier. Kept for redo like the picks; a new run starts without.
-    piece_shapes: StringProperty(
-        name="Piece Shapes",
-        description="Straight Sides and Ends set for some pieces alone in the interactive mode",
         default="",
         options={"HIDDEN", "SKIP_SAVE"},
     )
@@ -937,7 +928,10 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         row.active = self.straight_sides != "NONE"     # greyed out: the ends follow the faces under None
         row.prop(self, "ends")
         layout.prop(self, "stretch_limit")
-        layout.prop(self, "shape_align")      # pieces relaxed to their real shape use it under any Straight Sides
+        row = layout.row()
+        row.active = self.straight_sides in ("LONGER", "SHORTER")     # greyed out: only one straight side has a free one
+        row.prop(self, "gap")
+        layout.prop(self, "shape_align")     # pieces relaxed to their real shape use it under any Straight Sides
         layout.prop(self, "balance")
         layout.prop(self, "split_at_seams")
         layout.prop(self, "mark_seams")
@@ -1279,14 +1273,12 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
             manual_cuts=uv_stripe_select_core.rungs_at(strip, manual),
             skip_cuts=uv_stripe_select_core.rungs_at(strip, skipped), bend_tears=torn,
             align=self.shape_align, align_edges=align_edges, stretch_limit=self.stretch_limit,
-            balance=self.balance, side_picks=side_picks, lines=lines, overrides=getattr(self, "_overrides", ()))
+            balance=self.balance, side_picks=side_picks, lines=lines)
         return laid, ([uv_stripe_select_core.rung_edge(strip, k) for k in range(len(strip.rungs))], torn)
 
     def _values_for(self, strip):
-        """(Straight Sides, Ends) for ``strip``: the values set for its pieces alone (``piece_shapes``, the
-        object being laid out), else the operator's."""
-        return uv_stripe_bridge.ShapeRules(self.straight_sides, self.ends,
-                                           overrides=getattr(self, "_overrides", ())).values(strip)
+        """(Straight Sides, Ends) for ``strip``: the operator's, one set of values for every piece."""
+        return uv_stripe_bridge.ShapeRules(self.straight_sides, self.ends).values(strip)
 
     def _lay_split(self, split, verts, picked, seed, lay_args, island=None):
         """The parts of ``split`` (``uv_stripe_split_core.Split``) built and laid out in strip order, the main
@@ -1459,7 +1451,6 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         stored_index = {name: _parse_breaks(getattr(self, name, "")) for name in INDEX_PROPS}
         stored_sides = _parse_sides(getattr(self, "side_picks", ""))
         stored_lines = _parse_lines(getattr(self, "straight_lines", ""))
-        stored_shapes = _parse_shapes(getattr(self, "piece_shapes", ""))
         for obj in context.objects_in_mode_unique_data:
             if obj.type != "MESH":
                 continue
@@ -1482,8 +1473,6 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
             held_lines = [(axis, [bm.edges[i] for i in indices if 0 <= i < len(bm.edges)],
                            bm.faces[face] if face is not None and 0 <= face < len(bm.faces) else None)
                           for axis, indices, face in stored_lines.get(obj.name, ())]
-            held_shapes = [(kind, value, [bm.faces[i] for i in faces if 0 <= i < len(bm.faces)])
-                           for kind, value, faces in stored_shapes.get(obj.name, ())]
             found = self._merge_doubles(bm, obj, merge)
             if merge:
                 result.merged += found
@@ -1502,8 +1491,6 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
                       face.index if face is not None and face.is_valid else None)
                      for axis, edges, face in held_lines]
             self._picked_lines = tuple(line for line in lines if len(line[1]) >= 2)
-            self._overrides = tuple((kind, value, frozenset(f.index for f in faces if f.is_valid))
-                                    for kind, value, faces in held_shapes)
             guide = _Guide([v.index for v in held_corners if v.is_valid], set(pairs["island_cuts"]),
                            [f.index for f in held_faces["seed_faces"] if f.is_valid],
                            [f.index for f in held_faces["guide_faces"] if f.is_valid])
@@ -1641,11 +1628,14 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
                 result.align_lines.extend((matrix @ e.verts[0].co, matrix @ e.verts[1].co))
             holds_active = any(active_face is not None and faces.get(active_face.index) is active_face
                                for _s, faces in pieces)
+            broken = []
             fitted = uv_stripe_bridge.finish_stripes(
-                bm, pieces, contexts, [0] * len(strips), uv_stripe_bridge.StripeSettings.from_operator(self))
+                bm, pieces, contexts, [0] * len(strips), uv_stripe_bridge.StripeSettings.from_operator(self),
+                broken=broken)
             result.fitted |= fitted
             result.unfitted |= holds_active and not fitted
             _collect_preview(result, pieces, matrix)
+            _collect_gap_points(result, pieces, broken, matrix)
             def asked(strip):
                 sides, ends = self._values_for(strip)
                 want = uv_stripe_auto_core.picked_shape(
@@ -1656,7 +1646,7 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
                 return want
 
             _collect_sides(result, obj, pieces, edge_of, matrix, asked)
-            _collect_stretched(result, bm, pieces, matrix)
+            _collect_stretched(result, bm, pieces, matrix, self.gap)
             _collect_guides(result, bm, guide, matrix)
             _collect_picks(result, bm, obj, pieces, edge_of, self.orientation == "VERTICAL", island_of)
             result.done += len(strips)
@@ -2387,103 +2377,28 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         return sum(len(lines) for lines in _parse_lines(getattr(self, "straight_lines", "")).values())
 
     # ------------------------------------------------------------------
-    # Pieces: LMB on a face selects its piece; Q and W act on the selected pieces
+    # Pieces: Q and W set every piece; V picks the sides of one
     # ------------------------------------------------------------------
 
-    def _piece_of(self, name, face):
-        """The piece holding face ``face`` of object ``name`` in the last layout: ("piece", its number) for a
-        laid-out piece, ("island", its number) for an island waiting for help, None for a face of neither."""
-        result = getattr(self, "_result", None)
-        if result is None or face is None:
-            return None
-        number = result.piece_faces.get(name, {}).get(face)
-        if number is not None:
-            return ("piece", number)
-        island = result.island_of.get(name, {}).get(face)
-        if island is not None and any(item.obj == name and face in item.faces for item in result.help):
-            return ("island", island)
-        return None
-
     def _faces_of(self, name, key):
-        """The face indices of the piece ``key`` (``_piece_of``) of object ``name``."""
+        """The face indices of the piece ``key`` of object ``name``: ("piece", its number) for a laid-out piece,
+        ("island", its number) for an island."""
         result = getattr(self, "_result", None) or _Result()
         kind, number = key
         table = result.piece_faces if kind == "piece" else result.island_of
         return sorted(f for f, n in table.get(name, {}).items() if n == number)
 
-    def _selected_pieces(self):
-        """The selected pieces [(object name, piece key)], in the order they were selected, each once: every
-        anchor face (``_selected``) resolved through the last layout, so a piece stays selected while it holds
-        one of them."""
-        out = []
-        for name, face in getattr(self, "_selected", ()):
-            key = self._piece_of(name, face)
-            if key is not None and (name, key) not in out:
-                out.append((name, key))
-        return out
-
-    def _click_select(self, obj, face, toggle=False):
-        """LMB on face ``face`` of ``obj``: its piece becomes the only selected one (LMB on the only selected piece
-        clears the selection); with ``toggle`` (Shift) it is added to the selection or removed from it. Returns
-        "select", "clear", "add", "remove" or None for a face of no piece."""
-        key = self._piece_of(obj.name, face)
-        if key is None:
-            return None
-        target = (obj.name, key)
-        pieces = self._selected_pieces()
-        if toggle:
-            if target in pieces:
-                self._selected = [(n, f) for n, f in self._selected if (n, self._piece_of(n, f)) != target]
-                return "remove"
-            self._selected = list(getattr(self, "_selected", ())) + [(obj.name, face)]
-            return "add"
-        if pieces == [target]:
-            self._selected = []
-            return "clear"
-        self._selected = [(obj.name, face)]
-        return "select"
-
-    def _piece_value(self, name, key, kind):
-        """The value of ``kind`` ("SIDES": Straight Sides, "ENDS": Ends) piece ``key`` of object ``name`` is laid
-        out by: the last value set for it alone (``piece_shapes``), else the operator's."""
-        prop = SHAPE_KINDS[kind][0]
-        faces = set(self._faces_of(name, key))
-        value = getattr(self, prop)
-        for entry_kind, entry_value, entry_faces in _parse_shapes(getattr(self, "piece_shapes", "")).get(name, ()):
-            if entry_kind == kind and faces & set(entry_faces):
-                value = entry_value
-        return value
-
     def _cycle_shape(self, kind):
-        """Q ("SIDES") or W ("ENDS"). With pieces selected: every selected piece moves to the value after the first
-        selected piece's, set for those pieces alone (``piece_shapes``). With none: the operator's own value
-        cycles for every piece, and every value of that kind set for pieces alone is dropped."""
-        prop, cycle = SHAPE_KINDS[kind]
-        cycle = list(SIDES_CYCLE if kind == "SIDES" else ENDS_CYCLE)
-        data = _parse_shapes(getattr(self, "piece_shapes", ""))
-        pieces = self._selected_pieces()
-        if not pieces:
-            setattr(self, prop, cycle[(cycle.index(getattr(self, prop)) + 1) % len(cycle)])
-            data = {name: [entry for entry in entries if entry[0] != kind] for name, entries in data.items()}
-        else:
-            value = cycle[(cycle.index(self._piece_value(*pieces[0], kind)) + 1) % len(cycle)]
-            faces = {}
-            for name, key in pieces:
-                faces.setdefault(name, set()).update(self._faces_of(name, key))
-            for name, chosen in faces.items():
-                entries = [(k, v, [f for f in fs if k != kind or f not in chosen])
-                           for k, v, fs in data.get(name, [])]
-                data[name] = [entry for entry in entries if entry[2]] + [(kind, value, sorted(chosen))]
-        self.piece_shapes = _dump_shapes(data)
+        """Q ("SIDES"): Straight Sides, W ("ENDS"): Ends, to the next value, one for every piece."""
+        prop, cycle = ("straight_sides", SIDES_CYCLE) if kind == "SIDES" else ("ends", ENDS_CYCLE)
+        cycle = list(cycle)
+        setattr(self, prop, cycle[(cycle.index(getattr(self, prop)) + 1) % len(cycle)])
 
     def _shape_text(self, kind):
-        """The HUD value of Straight Sides ("SIDES") or Ends ("ENDS"): the first selected piece's value and how many
-        pieces are selected while any are, else the operator's value."""
-        names = SIDES_NAMES if kind == "SIDES" else ENDS_NAMES
-        pieces = self._selected_pieces()
-        if not pieces:
-            return names[getattr(self, SHAPE_KINDS[kind][0])]
-        return f"{names[self._piece_value(*pieces[0], kind)]} · {len(pieces)} selected"
+        """The HUD value of Straight Sides ("SIDES") or Ends ("ENDS")."""
+        if kind == "SIDES":
+            return SIDES_NAMES[self.straight_sides]
+        return ENDS_NAMES[self.ends]
 
     def _hover_corner(self, context, event):
         """(object name, vertex index) of the boundary vertex of an island waiting for help nearest to the cursor
@@ -2573,15 +2488,18 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
                    for prop in ("seed_faces", "guide_faces") for name in _parse_breaks(getattr(self, prop, "")))
 
     def _wheel(self, context, event):
-        """A wheel step: Alt: Stretch Limit (Ctrl + Alt: fine), Ctrl: Balance (Ctrl + Shift: fine), Shift:
+        """A wheel step: Alt: Stretch Limit (Ctrl + Alt: fine), Shift + Alt: Gap, Ctrl: Balance (Ctrl + Shift: fine), Shift:
         Offset Limit while Random Offset is on. Every step lays out again at once, a balanced piece on its warm
         solve; ``_refine`` swaps in the cold one. Returns whether the step was taken: the plain wheel (and
         Shift + Wheel with Random Offset off) is left to the view, to zoom or pan."""
         up = event.type == "WHEELUPMOUSE"
-        if event.alt:
+        if event.alt and event.shift:
+            self.gap = min(max(round(self.gap + (GAP_STEP if up else -GAP_STEP), 6), 0.0), 1.0)
+            self._relayout(context)
+        elif event.alt:
             step = STRETCH_FINE_STEP if event.ctrl else STRETCH_STEP
             value = self.stretch_limit + (step if up else -step)
-            self.stretch_limit = min(max(round(value, 6), STRETCH_WHEEL_MIN), 3.0)
+            self.stretch_limit = min(max(round(value, 6), STRETCH_WHEEL_MIN), STRETCH_MAX)
             self._relayout(context)
         elif event.ctrl:
             step = BALANCE_FINE_STEP if event.shift else BALANCE_STEP
@@ -2636,48 +2554,136 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         return sum(len(indices) for indices in _parse_breaks(getattr(self, "manual_cuts", "")).values())
 
     def _start_picking(self, context, event):
-        """Enter the pick mode of the lines to straighten (V)."""
+        """Enter the pick mode of the sides and lines to straighten (V)."""
         self._align_picking = True
-        self._face_hover = None
-        self._update_hover(context, event)
+        self._corner_hover = None
+        self._update_pick_hover(context, event)
         self._show_status(context)
 
     def _stop_picking(self, context, event=None):
         self._align_picking = False
         self._hover = None
+        self._side_hover = None
         if event is not None:
             self._update_normal_hover(context, event)
         self._show_status(context)
 
     def _pick_event(self, context, event):
-        """The modal's answer to ``event`` while picking lines to straighten (V): LMB changes the hovered line, Alt
-        + LMB the hovered edge (pressing or letting go of Alt redraws the hover); V, Esc or RMB stop picking."""
+        """The modal's answer to ``event`` while picking what to straighten (V): LMB sets the hovered long side of
+        the strip under the cursor straight or free (``_click_side``), Alt + LMB lays the hovered edge straight
+        (``_click_straight``; pressing or letting go of Alt redraws the hover); V, Esc or RMB stop picking."""
         if event.type == "MOUSEMOVE" or event.type in {"LEFT_ALT", "RIGHT_ALT"}:
-            self._update_hover(context, event)
+            self._update_pick_hover(context, event)
             return {"RUNNING_MODAL"}
         if event.type in NAVIGATION or event.type.startswith("NDOF"):
             return {"PASS_THROUGH"}
         if event.value != "PRESS" and not (event.type == "LEFTMOUSE" and event.value == "DOUBLE_CLICK"):
             return {"RUNNING_MODAL"}
         if event.type == "LEFTMOUSE":
-            self._update_hover(context, event)
+            self._update_pick_hover(context, event)
             if self._hover is not None:
                 self._click_straight(context, self._hover[0], self._hover[1])
-                self._update_hover(context, event)
+            elif getattr(self, "_side_hover", None) is not None:
+                self._click_side(context)
+            self._update_pick_hover(context, event)
         elif event.type in {"RIGHTMOUSE", "ESC", "V"}:
             self._stop_picking(context, event)
         return {"RUNNING_MODAL"}
 
+    def _update_pick_hover(self, context, event):
+        """V: what LMB would act on under the cursor. With Alt the one edge to lay straight (``_update_hover``,
+        ``_hover``); else the long side of the piece under the cursor (``_side_under``, ``_side_hover``: (object,
+        piece number, side name, edge index, face index, laid straight now)), with the piece's outline. At most
+        one is set."""
+        self._side_hover = None
+        if getattr(event, "alt", False):
+            self._update_hover(context, event)
+            return
+        self._single = False
+        self._hover = None
+        self._hover_outline = []
+        found = self._side_under(context, event)
+        if found is None:
+            return
+        obj, number = found[0], found[1]
+        side = self._result.sides[(obj.name, number, found[2])]
+        self._side_hover = (*found, side.straight)
+        key = ("piece", number)
+        self._hover_outline = self._piece_outline(obj, key, self._faces_of(obj.name, key))
+
+    def _side_under(self, context, event):
+        """(object, piece number, side name, edge index, face index) of the long side (rail: "near" or "far") of
+        the open piece under the cursor nearest to it on screen (``uv_stripe_auto_core.nearest_rail``) and that
+        side's edge nearest to it, or None over no open piece. One strip: the piece under the cursor alone."""
+        result = getattr(self, "_result", None)
+        if result is None:
+            return None
+        found = self._face_under(context, event)
+        if found is None:
+            return None
+        obj, face = found
+        number = result.piece_faces.get(obj.name, {}).get(face)
+        if number is None:
+            return None
+        rails = {}
+        for name in ("near", "far"):
+            side = result.sides.get((obj.name, number, name))
+            if side is None:
+                continue
+            segments = []
+            for k, owner in enumerate(side.faces):
+                a = self._screen_point(context, side.points[2 * k])
+                b = self._screen_point(context, side.points[2 * k + 1])
+                segments.append(None if a is None or b is None or owner < 0 else (a, b))
+            rails[name] = segments
+        hit = uv_stripe_auto_core.nearest_rail((event.mouse_region_x, event.mouse_region_y), rails)
+        if hit is None:
+            return None
+        name, k = hit
+        side = result.sides[(obj.name, number, name)]
+        return obj, number, name, side.edges[k], side.faces[k]
+
+    def _screen_point(self, context, point):
+        """World point ``point`` on screen, (x, y) in the region, or None (behind the view, no region)."""
+        region = getattr(context, "region", None)
+        rv3d = getattr(context, "region_data", None)
+        if region is None or rv3d is None:
+            return None
+        pixel = view3d_utils.location_3d_to_region_2d(region, rv3d, point)
+        return None if pixel is None else (pixel.x, pixel.y)
+
+    def _click_side(self, context):
+        """LMB in V on the hovered long side (``_side_hover``): that side of that piece alone set straight when it is
+        laid out free, free when it is laid out straight (``side_picks``, read by
+        ``uv_stripe_auto_core.picked_shape``; the earlier picks of that side dropped), and lay out again. Returns
+        "straight", "free" or None when nothing is hovered."""
+        hover = getattr(self, "_side_hover", None)
+        result = getattr(self, "_result", None)
+        if hover is None or result is None:
+            return None
+        obj, number, name, edge, face, straight = hover
+        side = result.sides.get((obj.name, number, name))
+        if side is None:
+            return None
+        data = _parse_sides(getattr(self, "side_picks", ""))
+        data[obj.name] = uv_stripe_auto_core.side_toggled(data.get(obj.name, []), side.edges,
+                                                          (face, edge, not straight))
+        self.side_picks = _dump_sides(data)
+        self._side_hover = None
+        self._relayout(context)
+        return "free" if straight else "straight"
+
+    def _side_pick_count(self):
+        return sum(len(picks) for picks in _parse_sides(getattr(self, "side_picks", "")).values())
+
     def _update_normal_hover(self, context, event):
         """Outside V: what LMB would act on under the cursor, first match: a boundary vertex of an island that is
         no strip (``_hover_corner``); unless Shift is held (Shift never cuts), the loop (Ctrl: the edge) through an
-        edge within ``EDGE_PICK_RADIUS`` a click would cut or mend (``_update_hover``); else the piece of the face
-        under the cursor a click would select (``_face_under``, ``_piece_of``). Keeps ``_corner_hover``, ``_hover``
-        and ``_face_hover`` (with the piece's outline, ``_face_outline``); at most one is set."""
+        edge within ``EDGE_PICK_RADIUS`` a click would cut or mend (``_update_hover``). Keeps ``_corner_hover`` and
+        ``_hover``; at most one is set."""
         self._hover = None
         self._hover_outline = []
-        self._face_hover = None
-        self._face_outline = []
+        self._side_hover = None
         self._corner_hover = self._hover_corner(context, event)
         if self._corner_hover is not None:
             return
@@ -2687,16 +2693,6 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
                 self._update_hover(context, event)
             finally:
                 self._near_edges_only = False
-            if self._hover is not None:
-                return
-        found = self._face_under(context, event)
-        if found is None:
-            return
-        obj, face = found
-        key = self._piece_of(obj.name, face)
-        if key is not None:
-            self._face_hover = (obj, face)
-            self._face_outline = self._piece_outline(obj, key, self._faces_of(obj.name, key))
 
     def _show_status(self, context):
         try:
@@ -2712,12 +2708,12 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         """Snapshot and first layout; False (reported, restored) when nothing can be laid out."""
         self._take_snapshot(context)
         self._cancel = {name: getattr(self, name) for name in (
-            "mode", "active_fit", "orientation", "straight_sides", "ends", "stretch_limit", "balance",
+            "mode", "active_fit", "orientation", "straight_sides", "ends", "stretch_limit", "balance", "gap",
             "split_at_seams", "mark_seams", "offset_axis", "offset_limit", "offset_seed", "merge_doubles",
             "shape_align")}
         self._timer = None
         self._wheel_time = 0.0
-        for name in (*EDGE_PROPS, *INDEX_PROPS, "side_picks", "straight_lines", "piece_shapes"):
+        for name in (*EDGE_PROPS, *INDEX_PROPS, "side_picks", "straight_lines"):
             self._cancel[name] = getattr(self, name, "")
         self._align_picking = False
         self._single = False
@@ -2725,10 +2721,8 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         self._align_before = None      # Align before V under None set it to Picked Edge
         self._hover = None
         self._hover_outline = []
-        self._face_hover = None
-        self._face_outline = []
+        self._side_hover = None
         self._corner_hover = None
-        self._selected = []            # (object name, face index) of each selected piece (``_selected_pieces``)
         self._pick_cache = {}
         self._relayout(context)
         if not self._result.done and not self._result.help:
@@ -2766,24 +2760,29 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         self._hud.title = "UV Stripe"
         self._hud.bind_region(region)
         orientation_names = {item[0]: item[1] for item in uv_stripe_bridge.ORIENTATION_ITEMS}
-        # Always: Straight Sides, Ends, Balance and More Options. Only when they apply: Stretch Limit, Seed and Guide
-        # Faces, Align, Manual Cuts, Straightened Lines, Doubled Vertices. The rows after More Options while it is on
+        # Always: Straight Sides, Ends, Balance and More Options. Only when they apply: Stretch Limit, Gap, Seed and Guide
+        # Faces, Align, Manual Cuts, Picked Sides, Straightened Lines, Doubled Vertices. The rows after More Options while it is on
         # (Tab), or while their option is away from its default. Every key works either way.
         self._hud.add_param(HUDParam("Straight Sides (Q)", lambda: self._shape_text("SIDES"), "str"))
         self._hud.add_param(HUDParam("Ends (W)", lambda: self._shape_text("ENDS"), "str",
                                      active_getter=lambda: self.straight_sides != "NONE"))
-        self._hud.add_param(HUDParam("Selected", lambda: len(self._selected_pieces()), "int",
-                                     visible_getter=lambda: bool(self._selected_pieces())))
         self._hud.add_param(HUDParam("Balance (Ctrl + Wheel)", self._balance_text, "str",
                                      active_getter=lambda: getattr(self, "_result", _Result()).balanced > 0))
         self._hud.add_param(HUDParam("Stretch Limit (Alt + Wheel)", lambda: self.stretch_limit, "float", fmt="{:.2f}",
-                                     visible_getter=lambda: getattr(self, "_result", _Result()).relaxed > 0))
+                                     visible_getter=lambda: getattr(self, "_result", _Result()).relaxed > 0
+                                     or abs(self.stretch_limit - uv_stripe_auto_core.DEFAULT_STRETCH_LIMIT) > 1e-6))
+        self._hud.add_param(HUDParam("Gap (Shift + Alt + Wheel)", lambda: self.gap, "float", fmt="{:.2f}",
+                                     visible_getter=lambda: self.straight_sides in uv_stripe_gap_core.GAP_SIDES
+                                     or abs(self.gap) > 1e-6,
+                                     active_getter=lambda: self.straight_sides in uv_stripe_gap_core.GAP_SIDES))
         self._hud.add_param(HUDParam("Seed and Guide Faces", self._guide_count, "int",
                                      visible_getter=lambda: self._guide_count() > 0))
         self._hud.add_param(HUDParam("Align (G)", lambda: ALIGN_NAMES[self.shape_align], "enum",
                                      visible_getter=self._align_applies))
         self._hud.add_param(HUDParam("Manual Cuts", self._manual_cut_count, "int",
                                      visible_getter=lambda: self._manual_cut_count() > 0))
+        self._hud.add_param(HUDParam("Picked Sides", self._side_pick_count, "int",
+                                     visible_getter=lambda: self._side_pick_count() > 0))
         self._hud.add_param(HUDParam("Straightened Lines", self._straight_line_count, "int",
                                      visible_getter=lambda: self._straight_line_count() > 0))
         self._hud.add_param(HUDParam("Doubled Vertices", lambda: getattr(self, "_result", _Result()).doubles, "int",
@@ -2814,21 +2813,21 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         # Every key, hidden until H (the HUD shows only what applies now)
         self._help = build_help("uv_stripe", [
             ("Shape", [
-                ("Straight Sides (selected pieces, else all)", "Q"),
-                ("Ends (selected pieces, else all)", "W"),
+                ("Straight Sides", "Q"),
+                ("Ends", "W"),
                 ("Balance", "Ctrl + Wheel"),
                 ("Balance, fine", "Ctrl + Shift + Wheel"),
                 ("Balance: 0, 0.5, 1", "B"),
                 ("Stretch Limit (fine: Ctrl)", "Alt + Wheel"),
+                ("Gap", "Shift + Alt + Wheel"),
                 ("Align", "G"),
-                ("Select a piece / clear", "LMB on a face"),
-                ("Add / remove a piece", "Shift + LMB on a face"),
             ]),
             ("Picking", [
                 ("Cut / mend a loop, break a ring, cut an island", "LMB on an edge"),
                 ("Cut / mend one edge", "Ctrl + LMB"),
-                ("Pick lines to straighten", "V"),
-                ("Straighten a loop / one edge", "LMB / Alt + LMB"),
+                ("Pick sides and lines to straighten", "V"),
+                ("Long side of one strip: straight / free", "LMB in V"),
+                ("Straighten one edge", "Alt + LMB in V"),
                 ("Corner of an island that is no strip", "LMB on its boundary"),
                 ("Seed face of an island", "Alt + LMB on a face"),
                 ("Guide face of the main run", "Shift + Alt + LMB"),
@@ -2903,7 +2902,7 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
             return self._pick_event(context, event)
 
         if event.type == "MOUSEMOVE" or event.type in {"LEFT_CTRL", "RIGHT_CTRL", "LEFT_SHIFT", "RIGHT_SHIFT"}:
-            self._update_normal_hover(context, event)      # Ctrl: the one edge; Shift: the selection, never a cut
+            self._update_normal_hover(context, event)      # Ctrl: the one edge; Shift: never a cut
             return {"RUNNING_MODAL"}
         if event.type in NAVIGATION or event.type.startswith("NDOF"):
             return {"PASS_THROUGH"}
@@ -2917,7 +2916,7 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
             self.mode = MODE_CYCLE[(MODE_CYCLE.index(self.mode) + 1) % len(MODE_CYCLE)]
         elif event.type == "A":
             self.orientation = "VERTICAL" if self.orientation == "HORIZONTAL" else "HORIZONTAL"
-        elif event.type == "Q":           # the selected pieces, else every piece
+        elif event.type == "Q":           # every piece
             self._cycle_shape("SIDES")
         elif event.type == "W":
             self._cycle_shape("ENDS")
@@ -2930,17 +2929,12 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
             return {"RUNNING_MODAL"}
         elif event.type == "LEFTMOUSE":
             # first match: a corner; near an edge (not with Shift) the loop through it is cut or mended (Ctrl: the
-            # one edge); on a face its piece is selected (Shift: added or removed); over nothing the selection
-            # is cleared. Never the confirm.
+            # one edge); elsewhere nothing. Never the confirm.
             self._update_normal_hover(context, event)
             if self._corner_hover is not None:
                 self._click_corner(context, *self._corner_hover)
             elif self._hover is not None:
                 self._click_cut_loop(context, self._hover[0], self._hover[1])
-            elif self._face_hover is not None:
-                self._click_select(*self._face_hover, toggle=bool(event.shift))
-            elif not event.shift:
-                self._selected = []
             self._update_normal_hover(context, event)
             return {"RUNNING_MODAL"}
         elif event.type == "S":
@@ -3024,48 +3018,52 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
         self._align_picking = False
         self._single = False
         self._hover = None
-        self._face_hover = None
+        self._side_hover = None
         self._corner_hover = None
-        self._selected = []
         self._pick_cache = {}
         self._picked_lines = ()
 
     def _status_text(self):
         """The status bar: one short line, the pick mode's own while V is on."""
         if getattr(self, "_align_picking", False):
-            return "Picking lines to straighten · LMB loop: straighten / free · Alt + LMB: single edge · V / Esc: stop"
+            return ("Picking sides to straighten · LMB: long side of the strip straight / free · "
+                    "Alt + LMB: one edge · V / Esc: stop")
         result = getattr(self, "_result", None)
         if result is not None and result.help:
             return ("LMB boundary vertex: corner · LMB edge: cut the island · Ctrl + LMB: one edge · "
                     "Enter: confirm · Esc: cancel")
-        return ("LMB face: select piece · Shift: add · LMB edge: cut / mend · Ctrl + LMB: one edge · "
-                "Q / W: selected, else all · Enter: confirm · Esc: cancel")
+        return ("LMB edge: cut / mend · Ctrl + LMB: one edge · Q / W: Straight Sides / Ends · "
+                "V: pick sides · Enter: confirm · Esc: cancel")
 
     def _view_layers(self):
         """The world-space lines the viewport draws, bottom to top: [(flat segment points, role, kind)], kind
-        "line" (drawn as its role is), "piece" (the outline of the piece a click changes) or "hover" (what is
-        under the cursor). Every width is the theme's own for the line's state.
+        "line" (drawn as its role is), "straight" (a straight long side or end: bold, ``_bold_width``), "piece"
+        (the outline of the piece a click changes) or "hover" (what is under the cursor, its role's width).
 
         Colours: cuts are the preview colour (the cuts made by hand, ring breaks, island cuts and Auto's tears),
-        straightened lines the error colour, the selection the active colour (the selected pieces and the
-        outline of the piece a click changes). The free sides are plain lines, the straight sides and the closed
-        pieces' outlines the closest colour. What is under the cursor is in the colour of what the click makes: a
-        cut in the preview colour, a line to straighten in the error colour, a pick the click takes back in the
-        locked colour. The selected pieces are outlined in the active colour at the theme's active width
-        ("selected"), the piece a click acts on (a cut, or a face to select) at its plain line width ("piece"). The tears and cuts lie over the sides: a cut across a
+        straightened lines the error colour, the outline of the piece a click changes the active colour. The free
+        sides are plain lines; the straight sides are the closest colour, drawn bold so the side Straight Sides
+        picks (Longer Side, Shorter Side) reads at a glance; the closed pieces' outlines the closest colour. What
+        is under the cursor is in the colour of what the click makes: a cut in the preview colour, a line to
+        straighten in the error colour, a pick the click takes back in the locked colour; in V a free long side
+        a click makes straight as a straight side is drawn, a straight one a click frees in the locked colour.
+        The piece a click acts on is outlined at its plain line width ("piece"); in V under the sides, so the
+        straight sides of the hovered strip still show. The tears and cuts lie over the sides: a cut across a
         wide strip is the end of both its parts."""
         result = getattr(self, "_result", None)
         hover = getattr(self, "_hover", None)
-        face_hover = None if getattr(self, "_align_picking", False) else getattr(self, "_face_hover", None)
+        side_hover = getattr(self, "_side_hover", None) if getattr(self, "_align_picking", False) else None
         sides = dict(result.sides) if result is not None else {}
 
         def listed(name):
             return list(getattr(result, name)) if result is not None else []
 
         helps = listed("help")
+        outline = list(getattr(self, "_hover_outline", ()) or ())
         layers = [
             ([p for side in sides.values() if not side.straight for p in side.points], Role.LINE, "line"),
-            ([p for side in sides.values() if side.straight for p in side.points], Role.CLOSEST_LINE, "line"),
+            (outline if side_hover is not None else [], Role.ACTIVE_LINE, "piece"),
+            ([p for side in sides.values() if side.straight for p in side.points], Role.CLOSEST_LINE, "straight"),
             (listed("outline"), Role.CLOSEST_LINE, "line"),                     # the closed pieces
             (listed("stretched"), Role.LOCKED_LINE, "line"),
             (listed("tears"), Role.PREVIEW_LINE, "line"),                      # the picked breaks and cuts too
@@ -3077,24 +3075,33 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
             (listed("guide_lines"), Role.GHOST_EDGE, "line"),
             (listed("seed_lines"), Role.HANDLE, "line"),
         ]
-        for name, key in self._selected_pieces():
-            obj = bpy.data.objects.get(name)
-            if obj is not None and obj.type == "MESH":
-                layers.append((self._piece_outline(obj, key, self._faces_of(name, key)), Role.ACTIVE_LINE,
-                               "selected"))
         if hover is not None:
             role = Role.LOCKED_LINE if hover[3] else Role.ERROR_LINE if hover[4] else Role.PREVIEW_LINE
-            layers.append((list(getattr(self, "_hover_outline", ()) or ()), Role.ACTIVE_LINE, "piece"))
+            layers.append((outline, Role.ACTIVE_LINE, "piece"))
             layers.append((list(hover[2]), role, "hover"))
-        elif face_hover is not None:
-            layers.append((list(getattr(self, "_face_outline", ()) or ()), Role.ACTIVE_LINE, "piece"))
+        elif side_hover is not None:
+            obj, number, name, *_rest, straight = side_hover
+            side = sides.get((obj.name, number, name))
+            if side is not None:
+                layers.append((list(side.points), Role.LOCKED_LINE, "hover") if straight
+                              else (list(side.points), Role.CLOSEST_LINE, "straight"))
         return [layer for layer in layers if layer[0]]
+
+    def _gap_marks(self):
+        """The world-space points the viewport marks where Gap broke the UVs open (``_Result.gap_points``): only
+        while Gap is above 0 and it broke something; empty otherwise."""
+        result = getattr(self, "_result", None)
+        if result is None or self.gap <= 0.0:
+            return []
+        return list(result.gap_points)
 
     def _draw_view_callback(self, context):
         """POST_VIEW: the world-space lines (``_view_layers``), dimmed where geometry hides them
-        (``draw.edges_world``). The selection and hover lines are drawn opaque (``_vivid``: the theme keeps the
-        active and locked colours faint, for fills); every width is the theme's: the hover its role's, the selected
-        pieces the active width, the piece a click acts on the plain line width."""
+        (``draw.edges_world``). The straight sides, the piece outline and the hover lines are drawn opaque
+        (``_vivid``: the theme keeps the active and locked colours faint, for fills); every width is the theme's:
+        the hover its role's, the piece a click acts on the plain line width, the straight sides its widest line
+        width (``_bold_width``). Then the points: the vertices Gap broke open (``_gap_marks``) in the preview colour,
+        an island's corner candidates and picks, the guide and seed faces."""
         result = getattr(self, "_result", None)
         try:
             theme = get_theme(context)
@@ -3103,12 +3110,14 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
                     draw.edges_world(points, role=role, context=context)
                 elif kind == "piece":         # the piece a click acts on: the plain line width
                     draw.edges_world(points, color=_vivid(theme, role), width="default", theme=theme)
-                elif kind == "selected":      # the selected pieces: the theme's active width
-                    draw.edges_world(points, color=_vivid(theme, role), width="active", theme=theme)
+                elif kind == "straight":      # a straight side: bold, to read which side is straight
+                    draw.edges_world(points, color=_vivid(theme, role), width=_bold_width(theme), theme=theme)
                 else:                         # what is under the cursor: its role's own width
                     draw.edges_world(points, color=_vivid(theme, role), width=state_from_role(role), theme=theme)
             helps = list(result.help) if result is not None else []
-            for points, role in (([p for item in helps for p in item.candidates.values()], Role.POINT),
+            # the vertices Gap broke open: a tear in the UVs, so the preview colour of the cuts
+            for points, role in ((self._gap_marks(), Role.PREVIEW_POINT),
+                                 ([p for item in helps for p in item.candidates.values()], Role.POINT),
                                  ([p for item in helps for p in item.picked.values()], Role.ACTIVE_POINT),
                                  (list(result.guide_points) if result is not None else [], Role.LOCKED_POINT),
                                  (list(result.seed_points) if result is not None else [], Role.ACTIVE_POINT)):
@@ -3133,7 +3142,7 @@ class IOPS_OT_Mesh_UV_Stripe(bpy.types.Operator):
             count = f"{done} strip(s), {stretched} stretched face(s)" if stretched else f"{done} strip(s)"
             pick = None
             if getattr(self, "_align_picking", False):
-                pick = "Picking lines to straighten · Alt: single edge · V to stop"
+                pick = "Picking sides to straighten · LMB: long side · Alt: one edge · V to stop"
             hud.set_header(pick, count)
             notes = []
             if result is not None:
