@@ -17,7 +17,7 @@ Arranges copies of the selected objects around a pivot with a live preview in th
 | <kbd>W</kbd> | Cycle arc: 360 / 180 / 90 / 45 / Active to Cursor |
 | <kbd>E</kbd> | Axis-offset mode — then drag to slide the array along the axis |
 | <kbd>R</kbd> | Cycle alignment: Align / Rotate / Random All / Random X / Y / Z |
-| <kbd>D</kbd> | Cycle clone type: Duplicate / Instance / Replace |
+| <kbd>D</kbd> | Cycle clone type: Duplicate / Linked / Replace (on a heavy source the first press turns light mode off) |
 | <kbd>T</kbd> | Cycle source: Active / Hierarchy / Group / Pool |
 | <kbd>A</kbd> | Match — snap the original objects onto the nearest slots (press again to restore) |
 | <kbd>G</kbd> | Re-roll the random pool |
@@ -43,6 +43,16 @@ Arranges copies of the selected objects around a pivot with a live preview in th
 
 ## HUD
 Always shown: Count, Pivot (Q), Arc (W), Axis (X / Y / Z). Axis Offset (E), Locked Clones (N) and Match (A) appear while they are in use. **More Options (Tab)** adds Alignment (R), Source (T), Clone Type (D), Start Point (S), End Point (F), Rotation Step (1 to 5) and Local Rotation (Arrows); with More Options off, such a row still shows while its option is away from the default (an alignment other than Align, a source other than Group, a clone type other than Duplicate, Start Point on, an arc that is not a full circle for End Point, a local rotation in use). The setting is remembered. <kbd>H</kbd> opens the help: the full key list, hidden until you press it. <kbd>/</kbd> hides all rows.
+
+## After Enter
+- **Adjust Last Operation** (the redo panel) changes count, arc, clone type, alignment, source, start and end point, radius, axis offset, local rotation, seed, pivot and axis of the array just made. Locked clones, the axis and the 3D cursor of the confirmed run are kept.
+- The next run starts with the last confirmed settings (count, pivot, arc, axis, clone type, alignment, source, start and end point, rotation step). Radius, axis offset and locked clones always start fresh; <kbd>B</kbd> resets the current run. Turn it off with *Preferences › iOps › Radial Array › Remember Last Settings*.
+
+## Editing an array
+Every array (not Replace or Match) gets an Empty, `RadialArray_<name>`, at the arc center with its Z along the axis; the clones are parented to it, so moving or rotating the Empty moves the whole array. Run Radial Array again with the Empty or any of its clones active to edit it: the settings come back, the sources are selected and the center and axis follow the Empty. Enter rebuilds the clones under the same Empty (hand edits to single clones are lost), Esc keeps the old ones. An array whose source was deleted cannot be edited. While editing, Replace and Match are not available.
+
+## Heavy sources
+A source with more polygons than *Preferences › iOps › Radial Array › Heavy Source Polygons* (50,000 by default, 0 turns it off) starts in light mode: Duplicate makes linked copies and the preview draws bounding boxes so it stays responsive. The Clone Type row says so; <kbd>D</kbd> makes full copies after a warning with the polygon count they add.
 
 ## Tips
 - The result goes into a new collection named after the source object.

@@ -141,7 +141,7 @@ class FakeEvent:
         return 0
 
 
-def drive_modal(events, setup=None):
+def drive_modal(events, setup=None, expect_error=False):
     """Start the modal on a real instance (invoke without the draw handlers); `setup(op, context)`
     runs first, standing in for the remembered properties Blender applies. Feed `events`,
     return {"result", "props" (as_keywords at the end), "op state"}."""
@@ -154,6 +154,9 @@ def drive_modal(events, setup=None):
             if setup is not None:
                 setup(self, context)       # what Blender re-applies from the last run
             error = self._begin(context)   # invoke up to the overlays and handlers
+            if expect_error:
+                out["begin_error"] = error
+                return {"CANCELLED"}
             assert error is None, error
             self._build_overlays(context.region)
             self._last_event = None
@@ -532,6 +535,175 @@ def test_light_mode_threshold_off():
     assert all(o.data is not src.data for o in clones())
 
 
+def array_empties():
+    return [o for o in bpy.data.objects
+            if o.type == "EMPTY" and o.iops_radial_array.params]
+
+
+def make_array(**props):
+    reset()
+    src = cube("Src")
+    select(src)
+    args = {"count": 6, "pivot_mode": "CURSOR", "axis_mode": "GZ"}
+    args.update(props)
+    assert run(**args) == {"FINISHED"}
+    return src
+
+
+def test_array_empty_layout():
+    import json
+    src = make_array(axis_offset=0.5)
+    empties = array_empties()
+    assert len(empties) == 1, empties
+    empty = empties[0]
+    assert empty.name == "RadialArray_Src"
+    assert [c.name for c in empty.users_collection] == ["_RadialArray_Src"]
+    assert (empty.matrix_world.translation - Vector((0.0, 0.0, 0.5))).length < 1e-5
+    z = empty.matrix_world.to_3x3() @ Vector((0.0, 0.0, 1.0))
+    assert (z - Vector((0.0, 0.0, 1.0))).length < 1e-5, z
+    got = clones()
+    assert len(got) == 5
+    assert all(o.parent is empty and o.iops_radial_array.is_clone for o in got)
+    assert positions(got) == positions_on_ring(2.0, 0.5, [60, 120, 180, 240, 300])
+    data = json.loads(empty.iops_radial_array.params)
+    assert data["version"] == 1 and data["props"]["count"] == 6, data
+    assert "is_baked" not in data["props"] and "edit_target" not in data["props"]
+    assert [i.obj for i in empty.iops_radial_array.sources] == [src]
+    assert not src.iops_radial_array.is_clone and not src.iops_radial_array.params
+
+
+def positions_on_ring(radius, z, degrees, center=(0.0, 0.0)):
+    return sorted((round(center[0] + radius * math.cos(math.radians(d)), 4),
+                   round(center[1] + radius * math.sin(math.radians(d)), 4), round(z, 4))
+                  for d in degrees)
+
+
+def test_reedit_rebuilds_under_same_empty():
+    src = make_array(axis_offset=0.5)
+    empty = array_empties()[0]
+    empty.location.x += 10.0                    # the user moves the array
+    bpy.context.view_layer.update()
+    for o in clones():
+        o["old_clone"] = True                   # names are reused, so tag the old ones
+    assert len(bpy.data.meshes) == 6
+    keeper = bpy.data.objects.new("HandParented", None)
+    bpy.context.scene.collection.objects.link(keeper)
+    keeper.parent = empty
+    a_clone = next(iter(clones()))
+    select(a_clone)                              # re-edit from a clone
+    out = drive_modal([key("EQUAL"), key("RET")])
+    kw = out["props"]
+    assert kw["edit_target"] == empty.name and kw["pivot_mode"] == "EMPTY" and kw["axis_mode"] == "NORMAL", kw
+    assert kw["count"] == 7
+    assert array_empties() == [empty], "the edit reuses the Empty"
+    got = clones()
+    assert len(got) == 6 and not any("old_clone" in o for o in got), "old clones replaced"
+    assert not any("old_clone" in o for o in bpy.data.objects), "old clones deleted"
+    assert len(bpy.data.meshes) == 7, "orphaned mesh copies removed (source + 6 copies)"
+    assert keeper.name in bpy.data.objects and keeper.parent is empty, "hand-parented objects stay"
+    # pivot from the moved Empty (offset kept): ring of radius 8 around (10, 0)
+    for o in got:
+        d = (o.matrix_world.translation - Vector((10.0, 0.0, 0.5))).length
+        assert abs(d - 8.0) < 1e-3, d
+    assert (empty.matrix_world.translation - Vector((10.0, 0.0, 0.5))).length < 1e-4
+    assert all(o.parent is empty for o in got)
+    assert src.select_get() is False and got[0].select_get() in (True, False)
+
+    # the redo panel on the edited array: execute with edit_target reuses the Empty
+    select(got[0])
+    assert run(**dict(kw, count=4)) == {"FINISHED"}
+    assert array_empties() == [empty]
+    assert len(clones()) == 3 and all(o.parent is empty for o in clones())
+
+
+def test_reedit_cursor_arc_keeps_its_end_point():
+    reset()
+    src = cube("Src")
+    bpy.context.scene.cursor.location = (0.0, 2.0, 0.0)
+    select(src)
+    run(count=3, pivot_mode="CURSOR", axis_mode="GZ", arc_mode="CURSOR")
+    before = positions(clones())
+    assert len(before) == 2, before
+    empty = array_empties()[0]
+    bpy.context.scene.cursor.location = (5.0, 5.0, 0.0)   # the cursor moves on
+    select(empty)
+    out = drive_modal([key("RET")])
+    assert out["props"]["use_arc_end"] is True
+    assert positions(clones()) == before, (positions(clones()), before)
+
+
+def test_reedit_cancel_unhides():
+    make_array()
+    empty = array_empties()[0]
+    names = sorted(o.name for o in clones())
+    select(empty)
+    seen = {}
+
+    def hidden(op, context):
+        seen["hidden"] = all(not bpy.data.objects[n].visible_get() for n in names)
+
+    out = drive_modal([hidden, key("ESC")])
+    assert out["result"] == {"CANCELLED"}
+    assert seen["hidden"], "old clones hidden during the edit"
+    assert sorted(o.name for o in clones()) == names
+    assert all(bpy.data.objects[n].visible_get() for n in names), "cancel shows them again"
+
+
+def test_reedit_deleted_source_refused():
+    src = make_array()
+    empty = array_empties()[0]
+    bpy.data.objects.remove(src)
+    select(empty)
+    out = drive_modal([], expect_error=True)
+    assert out["begin_error"] and "deleted" in out["begin_error"], out
+
+
+def test_reedit_d_skips_replace_and_match_refused():
+    make_array(clone_mode="INSTANCE")
+    empty = array_empties()[0]
+    select(empty)
+    out = drive_modal([key("D"), key("A"), key("RET")])
+    kw = out["props"]
+    assert kw["clone_mode"] == "DUPLICATE", "Linked -> Duplicate: Replace is skipped"
+    assert kw["match_active"] is False
+    assert array_empties() == [empty]
+
+
+def test_replace_and_match_make_no_empty():
+    reset()
+    a = cube("A", location=(2.0, 0.0, 0.0))
+    b = cube("B", location=(0.0, 0.0, 3.0))
+    select(a, b, active=a)
+    run(count=4, pivot_mode="CURSOR", axis_mode="GZ", source_mode="POOL", clone_mode="REPLACE")
+    assert not array_empties()
+    reset()
+    a = cube("A", location=(2.0, 0.1, 0.0))
+    select(a)
+    run(count=4, pivot_mode="CURSOR", axis_mode="GZ", match_active=True)
+    assert not array_empties()
+
+
+def test_remembered_empty_pivot_falls_back():
+    reset()
+    src = cube("Src")
+    select(src)
+
+    def remembered(op, context):
+        op.pivot_mode = "EMPTY"
+        op.axis_mode = "NORMAL"
+
+    out = drive_modal([key("RET")], setup=remembered)
+    assert out["props"]["pivot_mode"] == "ACTIVE_CURSOR" and out["props"]["axis_mode"] == "CZ", out["props"]
+    assert array_empties(), "a fresh array gets an Empty"
+
+
+def test_unregister_is_clean():
+    bpy.ops.preferences.addon_disable(module=ADDON)
+    assert not hasattr(bpy.types.Object, "iops_radial_array")
+    enable_addon()
+    assert hasattr(bpy.types.Object, "iops_radial_array")
+
+
 TESTS = [
     test_properties_and_skip_save,
     test_execute_full_circle,
@@ -549,12 +721,24 @@ TESTS = [
     test_light_mode_heavy_source,
     test_light_mode_d_makes_full_copies,
     test_light_mode_threshold_off,
+    test_array_empty_layout,
+    test_reedit_rebuilds_under_same_empty,
+    test_reedit_cursor_arc_keeps_its_end_point,
+    test_reedit_cancel_unhides,
+    test_reedit_deleted_source_refused,
+    test_reedit_d_skips_replace_and_match_refused,
+    test_replace_and_match_make_no_empty,
+    test_remembered_empty_pivot_falls_back,
+    test_unregister_is_clean,
 ]
 
 
 def main():
     require_isolated_user_resources()
     enable_addon()
+    # preferences a previous run saved into the scratch user folder must not leak in
+    prefs().radial_array_remember_settings = True
+    prefs().radial_array_heavy_polygons = 50000
     failed = 0
     for test in TESTS:
         try:

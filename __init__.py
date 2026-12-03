@@ -282,6 +282,7 @@ from .operators.easy_mod_array import (
     IOPS_OT_Easy_Mod_Array_Curve,
 )
 from .operators.object_radial_array import IOPS_OT_Object_Radial_Array
+from .operators import object_radial_array as _radial_array
 from .operators.object_mirror_rotate import IOPS_OT_Object_Mirror_Rotate
 from .operators.object_aligner import IOPS_OT_Object_Aligner
 from .operators.easy_mod_shwarp import IOPS_OT_Easy_Mod_Shwarp
@@ -816,6 +817,7 @@ classes = (
     *_attr_editor.OPERATOR_CLASSES,
     *_attr_panel.UI_CLASSES,
     *instance_edit_state.CLASSES,
+    *_radial_array.CLASSES,
     IOPS_OT_instance_edit_start,
     IOPS_OT_instance_edit_restore,
     IOPS_OT_instance_edit_stop,
@@ -954,6 +956,7 @@ def register():
         type=IOPS_SS_SceneSet
     )
     instance_edit_state.register_props()
+    _radial_array.register_props()
     _iops_cursor.register_props()
     try:
         bpy.types.MESH_MT_CopyFaceSettings.append(add_copy_edge_length_item)
@@ -1165,6 +1168,7 @@ def unregister():
     except AttributeError:
         pass
     instance_edit_state.unregister_props()
+    _radial_array.unregister_props()
     _iops_cursor.unregister_props()
     try:
         from .operators.uv_image_slots import unregister_slot_props

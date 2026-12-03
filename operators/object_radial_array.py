@@ -1,7 +1,9 @@
 import bpy
+import json
 import math
 from bpy.props import (
-    BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, StringProperty,
+    BoolProperty, CollectionProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty,
+    PointerProperty, StringProperty,
 )
 from mathutils import Vector, Matrix
 
@@ -34,6 +36,7 @@ def _draw_callback(op, context):
 PIVOT_ACTIVE        = "ACTIVE"          # center & axis from the active object
 PIVOT_CURSOR        = "CURSOR"          # center & axis from the 3D cursor
 PIVOT_ACTIVE_CURSOR = "ACTIVE_CURSOR"   # axis from cursor, circle plane through active
+PIVOT_EMPTY         = "EMPTY"           # re-edit: center from the array Empty (baked_pivot)
 # Cycle order requested: Active-Cursor → Cursor → Active.
 PIVOT_CYCLE        = (PIVOT_ACTIVE_CURSOR, PIVOT_CURSOR, PIVOT_ACTIVE)
 
@@ -41,6 +44,7 @@ PIVOT_LABELS = {
     PIVOT_ACTIVE_CURSOR: "Active-Cursor",
     PIVOT_CURSOR:        "Cursor",
     PIVOT_ACTIVE:        "Active",
+    PIVOT_EMPTY:         "Array Empty",
 }
 
 
@@ -271,6 +275,99 @@ def _addon_prefs(context, name, default):
         return getattr(context.preferences.addons["InteractionOps"].preferences, name, default)
     except (KeyError, AttributeError):
         return default
+
+
+# --- Array Empty: stored parameters for re-editing ---------------------------
+
+ARRAY_PARAMS_VERSION = 1
+
+# Operator properties not stored with an array: run-time and bake state.
+_PARAMS_SKIP = {"show_options", "is_baked", "baked_pivot", "baked_axis", "baked_cursor",
+                "edit_target", "use_arc_end", "arc_end", "light_mode", "source_polygons",
+                "match_active"}
+
+
+class IOPS_RadialArraySource(bpy.types.PropertyGroup):
+    obj: PointerProperty(type=bpy.types.Object)
+
+
+class IOPS_RadialArrayData(bpy.types.PropertyGroup):
+    """Object.iops_radial_array: on an array Empty `params` holds the settings
+    (JSON) and `sources` the source roots, active first; `is_clone` marks the
+    objects Radial Array created under an Empty."""
+    params: StringProperty(default="")
+    sources: CollectionProperty(type=IOPS_RadialArraySource)
+    is_clone: BoolProperty(default=False)
+
+
+CLASSES = (IOPS_RadialArraySource, IOPS_RadialArrayData)
+
+
+def register_props():
+    bpy.types.Object.iops_radial_array = PointerProperty(type=IOPS_RadialArrayData)
+
+
+def unregister_props():
+    try:
+        del bpy.types.Object.iops_radial_array
+    except AttributeError:
+        pass
+
+
+def _array_data(obj):
+    return getattr(obj, "iops_radial_array", None) if obj is not None else None
+
+
+def _is_array_empty(obj):
+    data = _array_data(obj)
+    return obj is not None and obj.type == "EMPTY" and data is not None and bool(data.params)
+
+
+def _find_array_empty(obj):
+    """The array Empty `obj` is, or belongs to (one of its parents)."""
+    while obj is not None:
+        if _is_array_empty(obj):
+            return obj
+        obj = obj.parent
+    return None
+
+
+def _load_array_params(empty):
+    """The JSON dict stored on an array Empty, or None when unreadable."""
+    try:
+        data = json.loads(empty.iops_radial_array.params)
+    except (ValueError, TypeError):
+        return None
+    if not isinstance(data, dict) or not isinstance(data.get("props"), dict):
+        return None
+    return data
+
+
+def _array_clones(empty):
+    """Objects Radial Array created under `empty`: its flagged children and
+    their flagged descendants. Hand-parented objects are left alone."""
+    out = []
+    for child in empty.children:
+        data = _array_data(child)
+        if data is None or not data.is_clone:
+            continue
+        out.append(child)
+        out.extend(o for o in child.children_recursive
+                   if _array_data(o) is not None and _array_data(o).is_clone)
+    return out
+
+
+def _delete_array_clones(empty):
+    """Delete the clones of an array Empty and the object data only they used."""
+    doomed = _array_clones(empty)
+    if not doomed:
+        return 0
+    datas = {o.data for o in doomed if o.data is not None}
+    bpy.data.batch_remove(doomed)
+    orphans = [d for d in datas if d.users == 0]
+    if orphans:
+        bpy.data.batch_remove(orphans)
+    return len(doomed)
 
 
 def _resolve_axis(self, context):
@@ -595,6 +692,14 @@ def _arc_frame(axis_vec):
     return right, fwd
 
 
+def _arc_end_point(op):
+    """Point B of the Active to Cursor arc: the 3D cursor, or the point stored
+    with an array being edited (its cursor may have moved since)."""
+    if getattr(op, "use_arc_end", False):
+        return Vector(op.arc_end)
+    return bpy.context.scene.cursor.location.copy()
+
+
 def _arc_two_point_geometry(op, axis_vec):
     """For ARC_CURSOR: arc through active (A) and cursor (B), parameterized by
     `op.arc_apex_h_signed` — signed distance along AB's perpendicular bisector
@@ -613,7 +718,7 @@ def _arc_two_point_geometry(op, axis_vec):
         A = A_obj.matrix_world.translation.copy()
     except ReferenceError:
         return None
-    B_raw = bpy.context.scene.cursor.location.copy()
+    B_raw = _arc_end_point(op)
     # Force the arc into the plane perpendicular to axis_vec that PASSES through
     # the active object — so slot 0 is exactly at the active's origin. B is
     # projected to that same plane (cursor's axial component is dropped).
@@ -1153,7 +1258,7 @@ def _enum_items(ids, labels):
     return [(i, labels.get(i, i), "") for i in ids]
 
 
-_PIVOT_ITEMS = _enum_items(PIVOT_CYCLE, PIVOT_LABELS)
+_PIVOT_ITEMS = _enum_items(PIVOT_CYCLE + (PIVOT_EMPTY,), PIVOT_LABELS)
 _CLONE_ITEMS = _enum_items(CLONE_CYCLE, CLONE_LABELS)
 _ARC_ITEMS = _enum_items(ARC_CYCLE, ARC_LABELS)
 _AXIS_ITEMS = _enum_items(tuple(AXIS_LABELS), AXIS_LABELS)
@@ -1222,6 +1327,10 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
     baked_cursor: FloatVectorProperty(size=16, options={"HIDDEN", "SKIP_SAVE"})
     is_baked: BoolProperty(default=False, options={"HIDDEN", "SKIP_SAVE"})
     source_polygons: IntProperty(default=0, options={"HIDDEN", "SKIP_SAVE"})
+    # --- editing an existing array (its Empty) ---
+    edit_target: StringProperty(default="", options={"HIDDEN", "SKIP_SAVE"})
+    use_arc_end: BoolProperty(default=False, options={"HIDDEN", "SKIP_SAVE"})
+    arc_end: FloatVectorProperty(size=3, options={"HIDDEN", "SKIP_SAVE"})
 
     # Every property the reset (B) puts back to its default.
     _TUNABLES = ("count", "pivot_mode", "clone_mode", "arc_mode", "axis_mode", "align_mode",
@@ -1292,6 +1401,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self._source_polygons = 0          # polygons of the unique meshes in the sources
         self._copy_polygons = 0            # polygons one slot copies (every object)
         self._light_checked = False        # light mode is decided once per run
+        self._edit_empty = None            # the array Empty being edited
+        self._hidden_clones = []           # its old clones, hidden while the modal runs
         self.pivot_co = context.scene.cursor.location.copy()
         self.pivot_obj = None
 
@@ -1300,13 +1411,21 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         an error message, or None when the modal can start."""
         if not context.selected_objects or context.active_object is None:
             return "Select at least one object"
-        self._init_runtime(context)
-        # Blender has already put the last confirmed run's settings into the
-        # remembered properties; per-run ones (radius, offset, locks) start fresh.
-        if _addon_prefs(context, "radial_array_remember_settings", True):
-            self._sanitize_remembered(context)
+        empty = _find_array_empty(context.active_object)
+        if empty is not None:
+            error = self._load_array(context, empty)
+            if error is not None:
+                return error
+            self._init_runtime(context)
+            self._edit_from_empty(empty)
         else:
-            self._reset_defaults()
+            self._init_runtime(context)
+            # Blender has already put the last confirmed run's settings into the
+            # remembered properties; per-run ones (radius, offset, locks) start fresh.
+            if _addon_prefs(context, "radial_array_remember_settings", True):
+                self._sanitize_remembered(context)
+            else:
+                self._reset_defaults()
 
         self._resolve_pivot(context)
 
@@ -1316,6 +1435,13 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
 
         self._history = [self._snapshot()]   # seed undo history with the initial state
         self._hist_i = 0
+        if self._edit_empty is not None:
+            for obj in _array_clones(self._edit_empty):
+                if obj.visible_get():
+                    obj.hide_set(True)
+                    self._hidden_clones.append(obj)
+            self.report({"WARNING"}, f"Editing {self._edit_empty.name}: hand edits to its clones "
+                                     f"are lost on confirm")
         if self.light_mode:
             self.report({"INFO"}, f"Heavy source ({self._source_polygons:,} polygons): linked clones "
                                   f"and a bounding box preview. D makes full copies")
@@ -1340,11 +1466,112 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
+    def _load_array(self, context, empty):
+        """Load an array Empty's settings into the properties and select its
+        sources, the active one first. Returns an error message or None."""
+        data = _load_array_params(empty)
+        if data is None:
+            return f"{empty.name}: the stored Radial Array settings cannot be read"
+        sources = [item.obj for item in empty.iops_radial_array.sources]
+        layer = context.view_layer.objects
+        for src in sources:
+            if src is None or layer.get(src.name) is not src:
+                return f"{empty.name}: a source object was deleted; the array cannot be edited"
+            if not src.visible_get():
+                return f"{empty.name}: source {src.name} is hidden; unhide it to edit the array"
+        if not sources:
+            return f"{empty.name}: no source objects stored"
+        names = {p.identifier for p in self.properties.bl_rna.properties}
+        for key, value in data["props"].items():
+            if key in names and key not in _PARAMS_SKIP:
+                try:
+                    setattr(self, key, value)
+                except (TypeError, ValueError, AttributeError):
+                    pass
+        self._array_params = data
+        for obj in layer:
+            if obj is not None:
+                obj.select_set(False)
+        for src in sources:
+            src.select_set(True)
+        layer.active = sources[0]
+        self.edit_target = empty.name
+        return None
+
+    def _edit_from_empty(self, empty):
+        """Pivot, axis and arc end follow the Empty's current matrix."""
+        data = getattr(self, "_array_params", None) or _load_array_params(empty) or {}
+        mw = empty.matrix_world.copy()
+        self._edit_empty = empty
+        self.pivot_mode = PIVOT_EMPTY
+        self.baked_pivot = mw @ Vector(data.get("pivot_local", (0.0, 0.0, 0.0)))
+        self.axis_mode = AXIS_NORMAL
+        self._cached_axis_vec = (mw.to_3x3() @ Vector((0.0, 0.0, 1.0))).normalized()
+        if "arc_end_local" in data:
+            self.arc_end = mw @ Vector(data["arc_end_local"])
+            self.use_arc_end = True
+        self.locked_slots = _parse_slots(self.locked_slots_data)
+
+    def _stored_params(self, empty_mw, axis_vec):
+        props = {}
+        for key, value in self.as_keywords().items():
+            if key in _PARAMS_SKIP:
+                continue
+            props[key] = value if isinstance(value, (str, int, float, bool)) else list(value)
+        props["locked_slots_data"] = ",".join(str(i) for i in sorted(self.locked_slots))
+        inv = empty_mw.inverted()
+        return json.dumps({
+            "version": ARRAY_PARAMS_VERSION,
+            "props": props,
+            "pivot_local": list(inv @ self.pivot_co),
+            "arc_end_local": list(inv @ _arc_end_point(self)),
+        })
+
+    def _finish_array_empty(self, context, ra_coll, created_roots, axis_vec):
+        """Parent the clone roots to the array Empty (made at the arc center,
+        Z along the axis; reused when editing) and store the settings on it."""
+        params = _arc_params(self, axis_vec)
+        center = params[0] if params is not None else self.pivot_co
+        radius = params[1] if params is not None else 1.0
+        frame = axis_vec.to_track_quat("Z", "Y").to_matrix().to_4x4()
+        frame.translation = center
+        empty = self._edit_empty
+        if empty is None:
+            if not created_roots:
+                return None
+            empty = bpy.data.objects.new(f"RadialArray_{self.sources[0].name}", None)
+            empty.empty_display_type = "ARROWS"
+            ra_coll.objects.link(empty)
+        empty.empty_display_size = max(radius * 0.25, 0.05)
+        empty.matrix_world = frame
+        inv = frame.inverted()
+        for root in created_roots:
+            mw = root.matrix_world.copy()
+            root.parent = empty
+            root.matrix_parent_inverse = Matrix.Identity(4)
+            root.matrix_basis = inv @ mw
+        data = empty.iops_radial_array
+        data.params = self._stored_params(frame, axis_vec)
+        data.sources.clear()
+        for src in self.sources:
+            data.sources.add().obj = src
+        return empty
+
+    def _restore_hidden_clones(self):
+        for obj in getattr(self, "_hidden_clones", ()):
+            try:
+                obj.hide_set(False)
+            except (ReferenceError, RuntimeError):
+                pass
+        self._hidden_clones = []
+
     def _sanitize_remembered(self, context):
         """Remembered settings that cannot apply to this selection fall back:
         the axis moves into the pivot's frame, a Normal axis (it needed its
         face) becomes the pivot-frame Z, an Active to Cursor arc with the
         cursor on the active becomes the full circle."""
+        if self.pivot_mode == PIVOT_EMPTY:          # only meaningful while editing
+            self.properties.property_unset("pivot_mode")
         if self.axis_mode == AXIS_NORMAL:
             self.axis_mode = _pivot_frame_axis("Z", self.pivot_mode)
         self.axis_mode = _remap_axis_to_pivot(self.axis_mode, self.pivot_mode)
@@ -1367,6 +1594,32 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             if self.axis_mode in (AXIS_VIEW, AXIS_NORMAL):
                 self._cached_axis_vec = Vector(self.baked_axis)
                 self._axis_baked = True
+        if self.edit_target:
+            empty = bpy.data.objects.get(self.edit_target)
+            if not _is_array_empty(empty):
+                self.report({"WARNING"}, f"Radial Array {self.edit_target} no longer exists")
+                return {"CANCELLED"}
+            if self.clone_mode == CLONE_REPLACE or self.match_active:
+                self.report({"WARNING"}, "Replace and Match cannot rebuild an edited array")
+                return {"CANCELLED"}
+            # Redo's undo restored the selection from before the edit: select
+            # the stored sources again, without touching the properties.
+            sources = [item.obj for item in empty.iops_radial_array.sources]
+            layer = context.view_layer.objects
+            if not sources or any(s is None or layer.get(s.name) is not s for s in sources):
+                self.report({"WARNING"}, f"{empty.name}: a source object was deleted")
+                return {"CANCELLED"}
+            for obj in layer:
+                if obj is not None:
+                    obj.select_set(False)
+            for src in sources:
+                src.select_set(True)
+            layer.active = sources[0]
+            self.active_obj = sources[0]
+            self._edit_empty = empty
+        if self.pivot_mode == PIVOT_EMPTY and not (self.is_baked or self.edit_target):
+            self.report({"WARNING"}, "The Array Empty pivot needs an array being edited")
+            return {"CANCELLED"}
         self.locked_slots = _parse_slots(self.locked_slots_data)
         self._light_checked = True         # light_mode comes from the property as confirmed
         self._resolve_pivot(context)
@@ -1446,7 +1699,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
     def _build_overlays(self, region):
         more = self._more = MoreOptions(self)
         hud = self._hud = HUDOverlay("object_radial_array")
-        hud.title = "Radial Array"
+        hud.title = "Edit Radial Array" if getattr(self, "_edit_empty", None) else "Radial Array"
         hud.bind_region(region)
         # Always: Count, Pivot, Arc, Axis and More Options. The rows after More Options only while it is on (Tab),
         # and with Tab off while their option is in use. Every key works either way.
@@ -1598,7 +1851,10 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 self.report({"WARNING"}, f"Full copies of a heavy source: "
                                          f"{self._copied_polygons():,} polygons will be copied")
                 return {"RUNNING_MODAL"}
-            self.clone_mode = _cycle(self.clone_mode, CLONE_CYCLE)
+            cycle = CLONE_CYCLE
+            if self._edit_empty is not None:       # an edited array is always rebuilt
+                cycle = tuple(m for m in CLONE_CYCLE if m != CLONE_REPLACE)
+            self.clone_mode = _cycle(self.clone_mode, cycle)
             return {"RUNNING_MODAL"}
 
         if event.type == "W" and event.value == "PRESS":
@@ -1616,6 +1872,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
 
         # --- match radius / count (and arc) from current source origins (toggle) ---
         if event.type == "A" and event.value == "PRESS":
+            if self._edit_empty is not None:
+                self.report({"WARNING"}, "Match is not available while editing an array")
+                return {"RUNNING_MODAL"}
             self._toggle_match(context)
             return {"RUNNING_MODAL"}
 
@@ -1679,6 +1938,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 # array plane (Cursor Z) then lies flat on the picked face.
                 cursor.rotation_mode = "XYZ"
                 cursor.rotation_euler = tp["normal"].to_track_quat("Z", "Y").to_euler()
+                self.use_arc_end = False           # the arc ends at the new cursor
                 self.axis_mode = AXIS_CURSOR_Z
                 self._resolve_pivot(context)
                 self._dirty = True
@@ -1794,7 +2054,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                         if active is not None:
                             try:
                                 A = active.matrix_world.translation
-                                B = bpy.context.scene.cursor.location
+                                B = _arc_end_point(self)
                                 ab_planar = (B - A) - axis_vec * (B - A).dot(axis_vec)
                                 self.arc_apex_h_signed = (ab_planar.length * 0.5)
                             except ReferenceError:
@@ -1900,7 +2160,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                     A = active.matrix_world.translation.copy()
                 except ReferenceError:
                     return {"RUNNING_MODAL"}
-                B = bpy.context.scene.cursor.location.copy()
+                B = _arc_end_point(self)
                 AB = B - A
                 ab_planar = AB - axis_vec * AB.dot(axis_vec)
                 if ab_planar.length < 1e-6:
@@ -1933,7 +2193,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 A = active.matrix_world.translation.copy()
             except ReferenceError:
                 return {"RUNNING_MODAL"}
-            B = bpy.context.scene.cursor.location.copy()
+            B = _arc_end_point(self)
             AB = B - A
             ab_planar = AB - axis_vec * AB.dot(axis_vec)
             ab_len = ab_planar.length
@@ -1972,6 +2232,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         if event.type in {"RET", "NUMPAD_ENTER", "SPACE"} and event.value == "PRESS":
             self._bake(context)
             self._apply(context)
+            self._restore_hidden_clones()      # only when the edit built nothing
             self._cleanup()
             return {"FINISHED"}
 
@@ -1983,6 +2244,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             return {"RUNNING_MODAL"}
 
         if event.type in {"ESC", "RIGHTMOUSE"} and event.value == "PRESS":
+            if self.match_active and self._match_saved is not None:
+                self._toggle_match(context)    # put Match-snapped sources back
+            self._restore_hidden_clones()
             self._cleanup()
             return {"CANCELLED"}
 
@@ -2099,7 +2363,10 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         whenever the axis or the pivot mode changes."""
         active = context.active_object
         cursor = context.scene.cursor
-        if self.pivot_mode == PIVOT_ACTIVE:
+        if self.pivot_mode == PIVOT_EMPTY:
+            self.pivot_obj = None
+            self.pivot_co = Vector(self.baked_pivot)
+        elif self.pivot_mode == PIVOT_ACTIVE:
             self.pivot_obj = active
             self.pivot_co = (active.matrix_world.translation.copy()
                              if active else cursor.location.copy())
@@ -2335,7 +2602,12 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         # linked instances. No working collection in pure Replace.
         replace_mode = (self.clone_mode == CLONE_REPLACE)
         ra_coll = None
-        if not replace_mode:
+        edit_empty = getattr(self, "_edit_empty", None)
+        if edit_empty is not None:
+            _delete_array_clones(edit_empty)
+            self._hidden_clones = []
+            ra_coll = next((c for c in edit_empty.users_collection if c.library is None), None)
+        if not replace_mode and ra_coll is None:
             ra_coll = _new_array_collection(context, subtrees[0][0][0])
 
         def _clone_subtree(subtree, delta):
@@ -2344,6 +2616,11 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 new = child_obj.copy()
                 if self._effective_clone_mode() == CLONE_DUP and child_obj.data is not None:
                     new.data = child_obj.data.copy()
+                tag = _array_data(new)
+                if tag is not None:            # copy() carried the source's array data
+                    tag.params = ""
+                    tag.sources.clear()
+                    tag.is_clone = True
                 # Clones live only in the addon's _RadialArray_ collection. Fall back
                 # to the source object's collections only when there's no ra_coll.
                 if ra_coll is not None:
@@ -2477,7 +2754,12 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 for subtree in subtrees:
                     _clone_subtree(subtree, delta)
 
+        if not replace_mode and ra_coll is not None:
+            self._finish_array_empty(context, ra_coll, created_roots, axis_vec)
+
         for obj in context.view_layer.objects:
+            if obj is None:                # deleted old clones until the layer resyncs
+                continue
             try:
                 obj.select_set(False)
             except RuntimeError:
