@@ -343,31 +343,79 @@ def _load_array_params(empty):
     return data
 
 
-def _array_clones(empty):
-    """Objects Radial Array created under `empty`: its flagged children and
-    their flagged descendants. Hand-parented objects are left alone."""
-    out = []
-    for child in empty.children:
-        data = _array_data(child)
-        if data is None or not data.is_clone:
-            continue
-        out.append(child)
-        out.extend(o for o in child.children_recursive
-                   if _array_data(o) is not None and _array_data(o).is_clone)
+def _source_objects(empty):
+    """The stored sources of an array Empty and everything parented under them."""
+    out = set()
+    for item in empty.iops_radial_array.sources:
+        src = item.obj
+        if src is not None:
+            out.add(src)
+            out.update(src.children_recursive)
     return out
 
 
-def _delete_array_clones(empty):
-    """Delete the clones of an array Empty and the object data only they used."""
-    doomed = _array_clones(empty)
+def _array_clones(empty, keep=()):
+    """Objects Radial Array created under `empty`: its flagged children and
+    their flagged descendants. Hand-parented objects are left alone, and so
+    are the array's sources with their subtrees, the objects in `keep` and
+    any other array (an Empty with stored settings) with all it holds: the
+    clone flag survives a copy, so it alone does not prove ownership."""
+    protected = _source_objects(empty) | set(keep)
+    out = []
+
+    def walk(obj, top):
+        for child in obj.children:
+            if child in protected or _is_array_empty(child):
+                continue
+            data = _array_data(child)
+            flagged = data is not None and data.is_clone
+            if flagged:
+                out.append(child)
+            if flagged or not top:
+                walk(child, False)
+
+    walk(empty, True)
+    return out
+
+
+def _delete_array_clones(empty, keep=()):
+    """Delete the clones of an array Empty and the object data only they used.
+    Objects parented to a deleted clone (a nested array, a hand-parented
+    object) are unparented in place."""
+    doomed = _array_clones(empty, keep)
     if not doomed:
         return 0
+    doomed_set = set(doomed)
+    survivors = [(c, c.matrix_world.copy()) for o in doomed for c in o.children
+                 if c not in doomed_set]
     datas = {o.data for o in doomed if o.data is not None}
     bpy.data.batch_remove(doomed)
+    for child, mw in survivors:
+        try:
+            child.parent = None
+            child.matrix_world = mw
+        except ReferenceError:
+            pass
     orphans = [d for d in datas if d.users == 0]
     if orphans:
         bpy.data.batch_remove(orphans)
     return len(doomed)
+
+
+def _live_subtrees(subtrees):
+    """Subtrees whose root still exists, without objects deleted since."""
+    out = []
+    for sub in subtrees:
+        alive = []
+        for obj, rel in sub:
+            try:
+                obj.name
+            except ReferenceError:
+                continue
+            alive.append((obj, rel))
+        if alive and alive[0][0] is sub[0][0]:
+            out.append(alive)
+    return out
 
 
 def _resolve_axis(self, context):
@@ -1440,7 +1488,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 if obj.visible_get():
                     obj.hide_set(True)
                     self._hidden_clones.append(obj)
-            self.report({"WARNING"}, f"Editing {self._edit_empty.name}: hand edits to its clones "
+            self.report({"WARNING"}, f"Editing {self._edit_empty.name}: the ring is rebuilt around the "
+                                     f"Empty's position and Z axis from the sources (radius follows; "
+                                     f"its spin and scale are not kept); hand edits to its clones "
                                      f"are lost on confirm")
         if self.light_mode:
             self.report({"INFO"}, f"Heavy source ({self._source_polygons:,} polygons): linked clones "
@@ -1555,7 +1605,17 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         data.sources.clear()
         for src in self.sources:
             data.sources.add().obj = src
+        for sub in self.subtree_data:          # a copied clone used as a source
+            for obj, _rel in sub:
+                tag = _array_data(obj)
+                if tag is not None and tag.is_clone:
+                    tag.is_clone = False
         return empty
+
+    def _unlocked_slot_count(self):
+        slots = (range(max(1, int(self.count))) if self.source_mode == SOURCE_POOL
+                 else _drawn_slot_range(self))
+        return sum(1 for ci in slots if ci not in self.locked_slots)
 
     def _restore_hidden_clones(self):
         for obj in getattr(self, "_hidden_clones", ()):
@@ -1569,9 +1629,12 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         """Remembered settings that cannot apply to this selection fall back:
         the axis moves into the pivot's frame, a Normal axis (it needed its
         face) becomes the pivot-frame Z, an Active to Cursor arc with the
-        cursor on the active becomes the full circle."""
+        cursor on the active becomes the full circle, Replace becomes
+        Duplicate."""
         if self.pivot_mode == PIVOT_EMPTY:          # only meaningful while editing
             self.properties.property_unset("pivot_mode")
+        if self.clone_mode == CLONE_REPLACE:        # moves the user's sources: ask again
+            self.properties.property_unset("clone_mode")
         if self.axis_mode == AXIS_NORMAL:
             self.axis_mode = _pivot_frame_axis("Z", self.pivot_mode)
         self.axis_mode = _remap_axis_to_pivot(self.axis_mode, self.pivot_mode)
@@ -1621,6 +1684,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             self.report({"WARNING"}, "The Array Empty pivot needs an array being edited")
             return {"CANCELLED"}
         self.locked_slots = _parse_slots(self.locked_slots_data)
+        if self.edit_target and self._unlocked_slot_count() == 0:
+            self.report({"WARNING"}, "Every clone is locked: the edited array keeps its clones")
+            return {"CANCELLED"}
         self._light_checked = True         # light_mode comes from the property as confirmed
         self._resolve_pivot(context)
         self._rebuild_sources(context, geometry=False)
@@ -2230,6 +2296,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             return {"RUNNING_MODAL"}
 
         if event.type in {"RET", "NUMPAD_ENTER", "SPACE"} and event.value == "PRESS":
+            if self._edit_empty is not None and self._unlocked_slot_count() == 0:
+                self.report({"WARNING"}, "Every clone is locked: unlock one, or Esc to keep the array")
+                return {"RUNNING_MODAL"}
             self._bake(context)
             self._apply(context)
             self._restore_hidden_clones()      # only when the edit built nothing
@@ -2306,7 +2375,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
     _UNDO_KEYS = ("count", "pivot_mode", "clone_mode", "arc_mode", "axis_mode",
                   "align_mode", "skip_first", "end_inclusive", "local_rot_step",
                   "radius_override", "arc_apex_h_signed", "axis_offset",
-                  "axis_offset_mode", "source_mode", "skip_mode", "pool_seed")
+                  "axis_offset_mode", "source_mode", "skip_mode", "pool_seed",
+                  "light_mode")
     _UNDO_MAX = 64
 
     def _snapshot(self):
@@ -2316,6 +2386,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         snap["local_rot"] = list(self.local_rot)
         snap["locked_slots"] = set(self.locked_slots)
         snap["pivot_co"] = self.pivot_co.copy()
+        snap["cached_axis"] = self._cached_axis_vec.copy()   # Normal axis (edited array)
         return snap
 
     def _commit_history(self):
@@ -2348,6 +2419,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self.local_rot = list(snap["local_rot"])
         self.locked_slots = set(snap["locked_slots"])
         self.pivot_co = snap["pivot_co"].copy()
+        self._cached_axis_vec = snap["cached_axis"].copy()
         self._hover_slot = None
         self._rebuild_sources(context)
         self._dirty = True
@@ -2604,8 +2676,12 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         ra_coll = None
         edit_empty = getattr(self, "_edit_empty", None)
         if edit_empty is not None:
-            _delete_array_clones(edit_empty)
+            _delete_array_clones(edit_empty, keep={o for sub in subtrees for o, _r in sub})
             self._hidden_clones = []
+            self.subtree_data = subtrees = _live_subtrees(subtrees)
+            if not subtrees:
+                self.report({"WARNING"}, "The array's sources no longer exist")
+                return
             ra_coll = next((c for c in edit_empty.users_collection if c.library is None), None)
         if not replace_mode and ra_coll is None:
             ra_coll = _new_array_collection(context, subtrees[0][0][0])

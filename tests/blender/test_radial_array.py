@@ -697,6 +697,126 @@ def test_remembered_empty_pivot_falls_back():
     assert array_empties(), "a fresh array gets an Empty"
 
 
+def empty_of(source):
+    return next(e for e in array_empties()
+                if [i.obj for i in e.iops_radial_array.sources] == [source])
+
+
+def test_reedit_never_deletes_a_copied_clone_used_as_source():
+    src_a = make_array()
+    clone_a = clones()[0]
+    copy = clone_a.copy()                       # Shift+D of a clone keeps the clone flag
+    bpy.context.scene.collection.objects.link(copy)
+    mw = clone_a.matrix_world.copy()
+    copy.parent = None
+    copy.matrix_world = mw
+    copy.location.z += 5.0
+    assert copy.iops_radial_array.is_clone
+    select(copy)
+    assert run(count=4, pivot_mode="CURSOR", axis_mode="GZ") == {"FINISHED"}
+    assert not copy.iops_radial_array.is_clone, "a stored source is no clone"
+    empty_b = empty_of(copy)
+    mw = copy.matrix_world.copy()
+    copy.parent = empty_b                       # the user parents the source to Empty B
+    copy.matrix_world = mw
+    copy.iops_radial_array.is_clone = True      # and the flag comes back somehow
+    bpy.context.view_layer.update()
+    select(empty_b)
+    out = drive_modal([key("RET")])
+    assert out["result"] == {"FINISHED"}
+    assert copy.name in bpy.data.objects, "the source survived the re-edit"
+    kids = [o for o in empty_b.children if o is not copy]
+    assert len(kids) == 3 and all(o.iops_radial_array.is_clone for o in kids), kids
+    assert empty_of(src_a) is not None and len(empty_of(src_a).children) == 5
+
+
+def test_reedit_keeps_a_nested_array():
+    src_b = make_array(count=4)
+    empty_b = array_empties()[0]
+    host = sorted(empty_b.children, key=lambda o: o.name)[0]
+    other = cube("Other", location=(0.0, 0.0, 6.0))
+    bpy.context.scene.cursor.location = (0.0, 0.0, 4.0)
+    select(other)
+    assert run(count=3, pivot_mode="CURSOR", axis_mode="GZ") == {"FINISHED"}
+    bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
+    empty_a = empty_of(other)
+    mw = empty_a.matrix_world.copy()
+    empty_a.parent = host                       # array A nested under a clone of B
+    empty_a.matrix_world = mw
+    bpy.context.view_layer.update()
+    a_clones = [o.name for o in empty_a.children]
+    assert len(a_clones) == 2
+    select(empty_b)
+    drive_modal([key("RET")])
+    assert empty_a.name in bpy.data.objects
+    assert sorted(o.name for o in empty_a.children) == sorted(a_clones), "array A keeps its clones"
+    assert (empty_a.matrix_world.translation - mw.translation).length < 1e-5, "and its place"
+    assert len(empty_of(src_b).children) == 3
+
+
+def test_reedit_undo_after_reset_keeps_the_axis():
+    make_array(axis_mode="GX")
+    empty = array_empties()[0]
+    select(empty)
+    seen = {}
+
+    def axis(op, context):
+        seen["axis"] = op_module()._resolve_axis(op, context).copy()
+        seen["mode"] = op.axis_mode
+
+    drive_modal([key("B"), key("Z", ctrl=True), axis, key("ESC")])
+    assert seen["mode"] == "NORMAL"
+    assert (seen["axis"] - Vector((1.0, 0.0, 0.0))).length < 1e-5, seen["axis"]
+
+
+def test_light_mode_d_is_undoable():
+    reset()
+    src = grid("Heavy", segments=300)
+    select(src)
+    out = drive_modal([key("D"), key("Z", ctrl=True), key("RET")])
+    assert out["light_mode"] is True, "Ctrl+Z brings light mode back"
+    assert all(o.data is src.data for o in clones())
+
+
+def test_replace_is_not_remembered():
+    reset()
+    src = cube("Src")
+    select(src)
+
+    def remembered(op, context):
+        op.clone_mode = "REPLACE"
+
+    out = drive_modal([key("RET")], setup=remembered)
+    assert out["props"]["clone_mode"] == "DUPLICATE"
+    assert (src.location - Vector((2.0, 0.0, 0.0))).length < 1e-6
+
+
+def test_reedit_all_locked_is_refused():
+    make_array()
+    empty = array_empties()[0]
+    names = sorted(o.name for o in empty.children)
+    select(empty)
+    out = drive_modal([key("M"), key("RET"), key("ESC")])
+    assert out["result"] == {"CANCELLED"}, "Enter with every clone locked keeps the modal"
+    assert sorted(o.name for o in empty.children) == names
+    assert all(o.visible_get() for o in empty.children)
+    kw = out["props"]
+    select(empty)
+    assert run(**dict(kw, locked_slots_data="1,2,3,4,5")) == {"CANCELLED"}
+    assert sorted(o.name for o in empty.children) == names
+
+
+def test_reedit_follows_empty_axis_not_spin():
+    make_array()
+    empty = array_empties()[0]
+    empty.rotation_euler = (math.radians(90.0), 0.0, 0.0)   # Z now along -Y
+    bpy.context.view_layer.update()
+    select(empty)
+    drive_modal([key("RET")])
+    for o in clones():
+        assert abs(o.matrix_world.translation.y) < 1e-4, "ring lies in the plane normal to the Empty's Z"
+
+
 def test_unregister_is_clean():
     bpy.ops.preferences.addon_disable(module=ADDON)
     assert not hasattr(bpy.types.Object, "iops_radial_array")
@@ -729,6 +849,13 @@ TESTS = [
     test_reedit_d_skips_replace_and_match_refused,
     test_replace_and_match_make_no_empty,
     test_remembered_empty_pivot_falls_back,
+    test_reedit_never_deletes_a_copied_clone_used_as_source,
+    test_reedit_keeps_a_nested_array,
+    test_reedit_undo_after_reset_keeps_the_axis,
+    test_light_mode_d_is_undoable,
+    test_replace_is_not_remembered,
+    test_reedit_all_locked_is_refused,
+    test_reedit_follows_empty_axis_not_spin,
     test_unregister_is_clean,
 ]
 
