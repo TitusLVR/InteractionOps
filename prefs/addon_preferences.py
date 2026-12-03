@@ -1210,6 +1210,14 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
         default=1.5, min=0.0, max=3.0, step=10, precision=1,
         subtype="PIXEL",
     )
+    materials_highlight_max_tris: IntProperty(
+        name="Highlight Triangle Limit",
+        description="Most triangles the shelf hover highlight collects "
+                    "(objects in view-layer order, the last one cut). Heavy "
+                    "meshes cost memory and a pause on hover; past the limit "
+                    "the highlight is partial",
+        default=2000000, min=10000, max=20000000, step=100000,
+    )
 
     # (Distance text is now rendered through the HUD header — no separate
     # position offsets needed.)
@@ -1748,6 +1756,7 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
                 col.prop(self, "materials_shelf_thumbnail")
                 col.prop(self, "materials_highlight_hover")
                 col.prop(self, "materials_highlight_outline")
+                col.prop(self, "materials_highlight_max_tris")
                 col.prop(self, "materials_shelf_width")
                 col.row(align=True).prop(self, "materials_shelf_align",
                                          expand=True)

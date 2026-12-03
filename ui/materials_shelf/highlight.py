@@ -23,7 +23,7 @@ from ...operators.materials import common, state
 from ..draw import Role, draw_scope, get_theme, primitives, \
     safe_handler_add, safe_handler_remove
 
-MAX_TRIS = 300_000
+MAX_TRIS = 2_000_000
 
 _CACHE = {"key": None, "geom": None, "batch": None, "tris": 0,
           "capped": False, "ms": 0.0}
@@ -84,12 +84,16 @@ def set_hover(context, mat):
             _CACHE.update(key=None, geom=None, batch=None, mask=None, tris=0)
             _tag()
         return
-    key = (common.material_key(mat), state.generation())
+    try:
+        limit = int(common.addon_prefs(context).materials_highlight_max_tris)
+    except (KeyError, AttributeError):
+        limit = MAX_TRIS
+    key = (common.material_key(mat), state.generation(), limit)
     if key == _CACHE["key"]:
         return
     t0 = time.perf_counter()
     try:
-        geom, tris, capped = collect(context, mat)
+        geom, tris, capped = collect(context, mat, limit)
     except (ReferenceError, RuntimeError, ValueError):
         geom, tris, capped = None, 0, False
     _CACHE.update(key=key, geom=geom, batch=None, mask=None, tris=tris,

@@ -1300,11 +1300,12 @@ def test_highlight_cost_heavy_mesh():
     select()
     bpy.context.view_layer.update()
     t0 = time.perf_counter()
-    geom, tris, capped = highlight.collect(bpy.context, a)
+    cap = 300_000  # the shipped cap is above this grid
+    geom, tris, capped = highlight.collect(bpy.context, a, max_tris=cap)
     ms = (time.perf_counter() - t0) * 1000
     print(f"MEASURE highlight collect: {len(me.polygons)} faces, "
-          f"{tris} triangles kept (cap {highlight.MAX_TRIS}), {ms:.1f} ms")
-    assert capped and tris == highlight.MAX_TRIS
+          f"{tris} triangles kept (cap {cap}), {ms:.1f} ms")
+    assert capped and tris == cap
 
 
 def test_shelf_preview_requests_wait_for_jobs():

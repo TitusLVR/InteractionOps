@@ -187,6 +187,7 @@ class IOPS_MT_materials_functions(bpy.types.Menu):
             layout.prop(prefs, "materials_shelf_thumbnail")
             layout.prop(prefs, "materials_highlight_hover")
             layout.prop(prefs, "materials_highlight_outline")
+            layout.prop(prefs, "materials_highlight_max_tris")
             layout.separator()
         layout.operator_context = "INVOKE_DEFAULT"
         layout.operator("iops.materials_merge_duplicates",

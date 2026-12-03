@@ -372,6 +372,7 @@ def load_iops_preferences():
                                 ("materials_shelf_thumbnail", 72),
                                 ("materials_highlight_hover", True),
                                 ("materials_highlight_outline", 1.5),
+                                ("materials_highlight_max_tris", 2000000),
                                 ("materials_shelf_tools_direction", "ROW"),
                                 ("materials_shelf_tools_position", "CENTER"),
                                 ("materials_shelf_align", "CENTER"),
