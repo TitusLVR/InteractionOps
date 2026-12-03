@@ -141,7 +141,8 @@ class FakeEvent:
 
 
 def drive_modal(events, setup=None):
-    """Start the modal on a real instance (invoke without the draw handlers), feed `events`,
+    """Start the modal on a real instance (invoke without the draw handlers); `setup(op, context)`
+    runs first, standing in for the remembered properties Blender applies. Feed `events`,
     return {"result", "props" (as_keywords at the end), "op state"}."""
     cls = op_class()
     original = cls.__dict__["execute"]
@@ -149,14 +150,10 @@ def drive_modal(events, setup=None):
 
     def probe(self, context):
         try:
-            self._init_runtime(context)
-            self._reset_defaults()
             if setup is not None:
-                setup(self, context)
-            self._resolve_pivot(context)
-            self._rebuild_sources(context)
-            self._history = [self._snapshot()]
-            self._hist_i = 0
+                setup(self, context)       # what Blender re-applies from the last run
+            error = self._begin(context)   # invoke up to the overlays and handlers
+            assert error is None, error
             self._build_overlays(context.region)
             self._last_event = None
             result = None
@@ -362,6 +359,69 @@ def test_replace_redo():
     assert len(clones()) == 2, len(clones())
 
 
+def prefs():
+    return bpy.context.preferences.addons[ADDON].preferences
+
+
+def test_remembered_settings_sanitised():
+    reset()
+    src = cube("Src")
+    select(src)
+    assert prefs().radial_array_remember_settings is True
+    bpy.context.scene.cursor.location = src.location      # Active to Cursor arc is degenerate
+
+    def remembered(op, context):
+        op.count = 9
+        op.pivot_mode = "ACTIVE"
+        op.axis_mode = "CZ"
+        op.arc_mode = "CURSOR"
+        op.align_mode = "ROTATE"
+
+    out = drive_modal([key("RET")], setup=remembered)
+    kw = out["props"]
+    assert kw["count"] == 9 and kw["align_mode"] == "ROTATE", kw
+    assert kw["axis_mode"] == "LZ", "a cursor axis moves into the Active pivot's frame"
+    assert kw["arc_mode"] == "FULL", "a degenerate Active to Cursor arc falls back to 360"
+    remove_arrays()
+
+    def normal(op, context):
+        op.pivot_mode = "ACTIVE_CURSOR"
+        op.axis_mode = "NORMAL"
+
+    select(src)
+    out = drive_modal([key("RET")], setup=normal)
+    assert out["props"]["axis_mode"] == "CZ", out["props"]["axis_mode"]
+    remove_arrays()
+
+
+def test_remember_off_resets():
+    reset()
+    src = cube("Src")
+    select(src)
+    prefs().radial_array_remember_settings = False
+    try:
+        def remembered(op, context):
+            op.count = 9
+            op.arc_mode = "90"
+            op.clone_mode = "INSTANCE"
+
+        out = drive_modal([key("RET")], setup=remembered)
+    finally:
+        prefs().radial_array_remember_settings = True
+    kw = out["props"]
+    assert (kw["count"], kw["arc_mode"], kw["clone_mode"]) == (6, "FULL", "DUPLICATE"), kw
+
+
+def test_preferences_saved_section():
+    from InteractionOps.prefs.iops_prefs import get_iops_prefs
+    prefs().radial_array_remember_settings = False
+    try:
+        section = get_iops_prefs()["RADIAL_ARRAY"]
+        assert section["radial_array_remember_settings"] is False, section
+    finally:
+        prefs().radial_array_remember_settings = True
+
+
 TESTS = [
     test_properties_and_skip_save,
     test_execute_full_circle,
@@ -372,6 +432,9 @@ TESTS = [
     test_modal_undo_redo_history,
     test_match_redo,
     test_replace_redo,
+    test_remembered_settings_sanitised,
+    test_remember_off_resets,
+    test_preferences_saved_section,
 ]
 
 

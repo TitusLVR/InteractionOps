@@ -409,6 +409,7 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
     show_section_modifiers_panel: BoolProperty(default=False)
     show_section_materials: BoolProperty(default=False)
     show_section_mirror_rotate: BoolProperty(default=False)
+    show_section_radial_array: BoolProperty(default=False)
     show_section_node_pie: BoolProperty(default=False)
 
     # --- Mirror Rotate operator: modal start-up defaults ---------------------
@@ -459,6 +460,16 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
                ("INSTANCE", "Instance", ""),
                ("IN_PLACE", "In place", "Transform the sources themselves")],
         default="DUPLICATE",
+    )
+
+    # --- Radial Array operator ------------------------------------------------
+    radial_array_remember_settings: BoolProperty(
+        name="Remember Last Settings",
+        description="Radial Array starts with the settings of its last confirmed "
+                    "run (count, pivot, arc, axis, clone type, alignment, source, "
+                    "start and end point, rotation step). Radius, axis offset and "
+                    "locked clones always start fresh",
+        default=True,
     )
 
     # Legacy cage/snap/align color and size props removed.
@@ -1786,6 +1797,15 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
                 col.prop(self, "mirror_rotate_orientation")
                 col.prop(self, "mirror_rotate_axis")
                 col.prop(self, "mirror_rotate_clone")
+
+            # Radial Array
+            body = _section(column_main, self, "show_section_radial_array",
+                            "Radial Array", icon="MOD_ARRAY")
+            if body is not None:
+                col = body.column()
+                col.use_property_split = True
+                col.use_property_decorate = False
+                col.prop(self, "radial_array_remember_settings")
 
             # Split Pie
             body = _section(column_main, self, "show_section_pies", "Split Pie Layout", icon="MOD_NORMALEDIT")

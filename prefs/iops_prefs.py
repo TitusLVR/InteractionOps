@@ -285,6 +285,9 @@ def get_iops_prefs():
                 for i in range(8)
             },
         },
+        "RADIAL_ARRAY": {
+            "radial_array_remember_settings": safe("radial_array_remember_settings", True),
+        },
         "MIRROR_ROTATE": {
             "mirror_rotate_method": safe("mirror_rotate_method", "MIRROR"),
             "mirror_rotate_apply_mirror": safe("mirror_rotate_apply_mirror", True),

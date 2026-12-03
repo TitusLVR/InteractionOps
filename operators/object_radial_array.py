@@ -264,6 +264,14 @@ def _new_array_collection(context, source_obj):
     return coll
 
 
+def _addon_prefs(context, name, default):
+    """One iOps preference, `default` when the add-on preferences are missing."""
+    try:
+        return getattr(context.preferences.addons["InteractionOps"].preferences, name, default)
+    except (KeyError, AttributeError):
+        return default
+
+
 def _resolve_axis(self, context):
     """Return a normalized world-space axis vector based on self.axis_mode."""
     am = self.axis_mode
@@ -1263,27 +1271,34 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self.pivot_co = context.scene.cursor.location.copy()
         self.pivot_obj = None
 
-    def invoke(self, context, event):
-        sel = list(context.selected_objects)
-        active = context.active_object
-        if not sel or active is None:
-            self.report({"WARNING"}, "Select at least one object")
-            return {"CANCELLED"}
-
+    def _begin(self, context):
+        """Everything invoke sets up before the overlays and handlers. Returns
+        an error message, or None when the modal can start."""
+        if not context.selected_objects or context.active_object is None:
+            return "Select at least one object"
         self._init_runtime(context)
-        # Default to Active-Cursor: axis from the 3D cursor, but the circle plane
-        # passes through the active object. Q cycles Active-Cursor > Cursor > Active.
-        self._reset_defaults()
+        # Blender has already put the last confirmed run's settings into the
+        # remembered properties; per-run ones (radius, offset, locks) start fresh.
+        if _addon_prefs(context, "radial_array_remember_settings", True):
+            self._sanitize_remembered(context)
+        else:
+            self._reset_defaults()
 
         self._resolve_pivot(context)
 
         self._rebuild_sources(context)
         if not self.subtree_data:
-            self.report({"WARNING"}, "Select at least one source object")
-            return {"CANCELLED"}
+            return "Select at least one source object"
 
         self._history = [self._snapshot()]   # seed undo history with the initial state
         self._hist_i = 0
+        return None
+
+    def invoke(self, context, event):
+        error = self._begin(context)
+        if error is not None:
+            self.report({"WARNING"}, error)
+            return {"CANCELLED"}
 
         self._build_overlays(context.region)
         self._last_event = capture_event(event, None)
@@ -1297,6 +1312,18 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         )
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
+
+    def _sanitize_remembered(self, context):
+        """Remembered settings that cannot apply to this selection fall back:
+        the axis moves into the pivot's frame, a Normal axis (it needed its
+        face) becomes the pivot-frame Z, an Active to Cursor arc with the
+        cursor on the active becomes the full circle."""
+        if self.axis_mode == AXIS_NORMAL:
+            self.axis_mode = _pivot_frame_axis("Z", self.pivot_mode)
+        self.axis_mode = _remap_axis_to_pivot(self.axis_mode, self.pivot_mode)
+        if self.arc_mode == ARC_CURSOR:
+            if _arc_two_point_geometry(self, _resolve_axis(self, context)) is None:
+                self.arc_mode = ARC_FULL
 
     def execute(self, context):
         """Build the array from the properties alone: the redo panel (Adjust

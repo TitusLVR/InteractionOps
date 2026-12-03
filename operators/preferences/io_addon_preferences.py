@@ -531,6 +531,14 @@ def load_iops_preferences():
                                 if isinstance(seeded, bool):
                                     prefs.mod_sort_seeded = seeded
 
+                    case "RADIAL_ARRAY":
+                        if isinstance(value, dict):
+                            defaults = default_prefs.get("RADIAL_ARRAY", {})
+                            for attr, default_ in (("radial_array_remember_settings", True),):
+                                if hasattr(prefs, attr):
+                                    setattr(prefs, attr,
+                                            safe_get(value, attr, defaults.get(attr, default_)))
+
                     case "MIRROR_ROTATE":
                         if isinstance(value, dict):
                             defaults = default_prefs.get("MIRROR_ROTATE", {})
