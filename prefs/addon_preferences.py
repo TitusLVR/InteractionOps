@@ -1203,6 +1203,13 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
                     "viewport",
         default=True,
     )
+    materials_highlight_outline: FloatProperty(
+        name="Highlight Outline Width",
+        description="Width in pixels of the soft outline around the shelf "
+                    "hover highlight (0 turns it off)",
+        default=1.5, min=0.0, max=3.0, step=10, precision=1,
+        subtype="PIXEL",
+    )
 
     # (Distance text is now rendered through the HUD header — no separate
     # position offsets needed.)
@@ -1740,6 +1747,7 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
                 col.prop(self, "materials_shelf_height")
                 col.prop(self, "materials_shelf_thumbnail")
                 col.prop(self, "materials_highlight_hover")
+                col.prop(self, "materials_highlight_outline")
                 col.prop(self, "materials_shelf_width")
                 col.row(align=True).prop(self, "materials_shelf_align",
                                          expand=True)

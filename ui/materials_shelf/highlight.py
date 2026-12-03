@@ -81,7 +81,7 @@ def set_hover(context, mat):
     the material or the depsgraph generation changed."""
     if mat is None:
         if _CACHE["key"] is not None:
-            _CACHE.update(key=None, geom=None, batch=None, tris=0)
+            _CACHE.update(key=None, geom=None, batch=None, mask=None, tris=0)
             _tag()
         return
     key = (common.material_key(mat), state.generation())
@@ -92,7 +92,8 @@ def set_hover(context, mat):
         geom, tris, capped = collect(context, mat)
     except (ReferenceError, RuntimeError, ValueError):
         geom, tris, capped = None, 0, False
-    _CACHE.update(key=key, geom=geom, batch=None, tris=tris, capped=capped,
+    _CACHE.update(key=key, geom=geom, batch=None, mask=None, tris=tris,
+                  capped=capped,
                   ms=(time.perf_counter() - t0) * 1000.0)
     _tag()
 
@@ -125,11 +126,114 @@ def _draw_fill(shader, batch):
     # Depth pre-pass: with viewport overlays off there is no scene depth to
     # test against, and the fill (depth_mask off) stacked every inner layer.
     # Writing the fill's own depth first leaves only its front layer.
+    # With overlays off the depth buffer is not the scene's (stale data from
+    # an earlier view), so the fill was clipped away after the view moved:
+    # start from a clean depth.
+    space = bpy.context.space_data
+    if space is not None and not space.overlay.show_overlays:
+        gpu.state.active_framebuffer_get().clear(depth=1.0)
     with draw_scope(depth="LESS_EQUAL", depth_mask=True,
                     color_mask=(False, False, False, False)):
         batch.draw(shader)
     gpu.state.depth_test_set("LESS_EQUAL")  # the scope reset it to LESS
     batch.draw(shader)
+
+
+OUTLINE_MAX_PX = 3.0  # the shader scans OUTLINE_MAX_PX + 1 texels around
+
+_OUTLINE = {"shader": None, "off": None, "size": None}
+
+# Outside the mask, the distance d to the nearest covered texel gives the
+# alpha: 1 within `width`, fading to 0 over the next pixel (anti-aliased).
+_OUTLINE_FRAG = """
+void main() {
+    if (texture(mask, uv).a > 0.5) {
+        discard;
+    }
+    float dmin = 99.0;
+    for (int y = -4; y <= 4; y++) {
+        for (int x = -4; x <= 4; x++) {
+            vec2 o = vec2(float(x), float(y));
+            if (texture(mask, uv + o * texel).a > 0.5) {
+                dmin = min(dmin, length(o));
+            }
+        }
+    }
+    float a = clamp(width + 1.0 - dmin, 0.0, 1.0);
+    if (a <= 0.0) {
+        discard;
+    }
+    fragColor = vec4(color.rgb, color.a * a);
+}
+"""
+
+
+def _outline_shader():
+    if _OUTLINE["shader"] is None:
+        info = gpu.types.GPUShaderCreateInfo()
+        info.sampler(0, "FLOAT_2D", "mask")
+        info.push_constant("VEC4", "color")
+        info.push_constant("VEC2", "texel")
+        info.push_constant("FLOAT", "width")
+        info.vertex_in(0, "VEC2", "pos")
+        iface = gpu.types.GPUStageInterfaceInfo("iops_outline_iface")
+        iface.smooth("VEC2", "uv")
+        info.vertex_out(iface)
+        info.fragment_out(0, "VEC4", "fragColor")
+        info.vertex_source(
+            "void main() { uv = pos * 0.5 + 0.5;"
+            " gl_Position = vec4(pos, 0.0, 1.0); }")
+        info.fragment_source(_OUTLINE_FRAG)
+        _OUTLINE["shader"] = gpu.shader.create_from_info(info)
+    return _OUTLINE["shader"]
+
+
+def _mask_batch(coords):
+    shader = gpu.shader.from_builtin("UNIFORM_COLOR")
+    return shader, batch_for_shader(shader, "TRIS", {"pos": coords})
+
+
+def _free_outline():
+    off = _OUTLINE["off"]
+    if off is not None:
+        try:
+            off.free()
+        except (ReferenceError, RuntimeError):
+            pass
+    _OUTLINE.update(off=None, size=None)
+
+
+def _draw_outline(context, mask, color, width):
+    """The highlight's silhouette: the triangles go into an offscreen mask
+    at the viewport's size and a fullscreen pass paints the pixels within
+    `width` px outside the mask, soft-edged. Scene depth is not used (with overlays
+    off there is none), so the outline follows the filled shape."""
+    region = context.region
+    size = (region.width, region.height)
+    if _OUTLINE["size"] != size:
+        _free_outline()
+        _OUTLINE["off"] = gpu.types.GPUOffScreen(*size)
+        _OUTLINE["size"] = size
+    off = _OUTLINE["off"]
+    mshader, mbatch = mask
+    with off.bind():
+        gpu.state.active_framebuffer_get().clear(color=(0.0, 0.0, 0.0, 0.0),
+                                                 depth=1.0)
+        gpu.state.depth_test_set("NONE")
+        gpu.state.blend_set("NONE")
+        mshader.bind()
+        mshader.uniform_float("color", (1.0, 1.0, 1.0, 1.0))
+        mbatch.draw(mshader)
+    shader = _outline_shader()
+    quad = batch_for_shader(shader, "TRI_FAN", {
+        "pos": ((-1.0, -1.0), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0))})
+    with draw_scope(blend="ALPHA", depth="NONE", depth_mask=False):
+        shader.bind()
+        shader.uniform_sampler("mask", off.texture_color)
+        shader.uniform_float("color", color)
+        shader.uniform_float("texel", (1.0 / size[0], 1.0 / size[1]))
+        shader.uniform_float("width", width)
+        quad.draw(shader)
 
 
 _BBOX_EDGES = ((0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7),
@@ -145,15 +249,22 @@ def _draw_view():
     try:
         prefs = common.addon_prefs(context)
         hover_on = prefs.materials_highlight_hover
+        outline_px = min(prefs.materials_highlight_outline, OUTLINE_MAX_PX)
     except (KeyError, AttributeError):
         hover_on = False
+        outline_px = 0.0
     geom = _CACHE["geom"]
     if hover_on and geom is not None and len(geom):
         if _CACHE["batch"] is None:
             _CACHE["batch"] = _fill_batch(
-                geom, theme.color_for(Role.GHOST_PREVIEW))
+                geom, theme.color_for(Role.GHOST_ACTIVE))
         with draw_scope(blend="ALPHA", depth="LESS_EQUAL", depth_mask=False):
             _draw_fill(*_CACHE["batch"])
+        if _CACHE.get("mask") is None:
+            _CACHE["mask"] = _mask_batch(geom)
+        outline = tuple(theme.color_for(Role.GHOST_ACTIVE)[:3]) + (1.0,)
+        if outline_px > 0.0:
+            _draw_outline(context, _CACHE["mask"], outline, outline_px)
     target = DROP["target"]
     if target is not None:
         corners = target["bbox"]
@@ -171,8 +282,10 @@ def _draw_view():
 
 
 def clear():
-    _CACHE.update(key=None, geom=None, batch=None, tris=0, capped=False)
+    _CACHE.update(key=None, geom=None, batch=None, mask=None, tris=0,
+                  capped=False)
     DROP["target"] = None
+    _free_outline()
 
 
 def register():
