@@ -298,6 +298,59 @@ class IOPS_OT_MaterialFakeUser(_MaterialProps, bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _shader_area(screen):
+    for area in screen.areas:
+        if area.type == "NODE_EDITOR" and area.ui_type == "ShaderNodeTree":
+            return area
+    return None
+
+
+class IOPS_OT_MaterialOpenInShaderEditor(_MaterialProps, bpy.types.Operator):
+    """Show this material in a Shader Editor: the one that is open, or a new
+    one split off the 3D View (iops.split_screen_area)"""
+
+    bl_idname = "iops.material_open_in_shader_editor"
+    bl_label = "Open in Shader Editor"
+    bl_options = {"INTERNAL"}
+
+    def execute(self, context):
+        mat = self.find()
+        if mat is None or mat.node_tree is None:
+            self.report({"INFO"}, "The material has no node tree")
+            return {"CANCELLED"}
+        screen = context.screen
+        area = _shader_area(screen)
+        if area is None:
+            if context.area is None or context.area.type != "VIEW_3D":
+                self.report({"INFO"}, "Run it from the 3D View")
+                return {"CANCELLED"}
+            bpy.ops.iops.split_screen_area(
+                area_type="NODE_EDITOR", ui="ShaderNodeTree", pos="BOTTOM",
+                factor=0.4)
+            area = _shader_area(screen)
+            if area is None:
+                self.report({"WARNING"}, "Could not open a Shader Editor")
+                return {"CANCELLED"}
+        space = area.spaces.active
+        # the editor follows the active object when it holds the material;
+        # otherwise it is pinned to the material's node tree
+        obj = context.view_layer.objects.active
+        index = -1
+        if obj is not None and not space.pin:
+            for i, slot in enumerate(getattr(obj, "material_slots", ())):
+                if slot.material == mat:
+                    index = i
+                    break
+        if index >= 0:
+            obj.active_material_index = index
+            space.pin = False
+        else:
+            space.node_tree = mat.node_tree
+            space.pin = True
+        area.tag_redraw()
+        return {"FINISHED"}
+
+
 class IOPS_OT_MaterialsRegeneratePreviews(_MaterialProps, bpy.types.Operator):
     """Render the material previews (thumbnails) again: of this material, or
     of every material when none is given"""
@@ -321,6 +374,7 @@ class IOPS_OT_MaterialsRegeneratePreviews(_MaterialProps, bpy.types.Operator):
 
 
 CLASSES = (
+    IOPS_OT_MaterialOpenInShaderEditor,
     IOPS_OT_MaterialsRegeneratePreviews,
     IOPS_OT_MaterialMenu,
     IOPS_OT_MaterialRename,

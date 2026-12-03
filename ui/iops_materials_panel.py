@@ -255,6 +255,8 @@ class IOPS_MT_material_item(bpy.types.Menu):
         item(layout, "iops.material_delete", "Delete", "TRASH",
              enabled=not linked)
         layout.separator()
+        item(layout, "iops.material_open_in_shader_editor",
+             "Open in Shader Editor", "NODETREE")
         item(layout, "iops.materials_select_users", "Select Objects Using",
              "RESTRICT_SELECT_OFF")
         item(layout, "iops.material_replace_with", "Replace With...",

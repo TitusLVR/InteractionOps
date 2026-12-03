@@ -145,7 +145,8 @@ for op_name in ("material_assign", "material_new", "materials_merge_duplicates",
                 "material_shelf_event", "material_menu", "material_rename",
                 "material_delete", "material_duplicate",
                 "material_replace_with", "material_fake_user",
-                "materials_regenerate_previews"):
+                "materials_regenerate_previews",
+                "material_open_in_shader_editor"):
     getattr(bpy.ops.iops, op_name).get_rna_type()
 for cls_name in ("IOPS_PT_Materials_Panel", "IOPS_UL_Materials",
                  "IOPS_MT_materials_functions", "IOPS_MT_material_item",

@@ -28,6 +28,7 @@ from .item_menu import (
     IOPS_OT_MaterialFakeUser,
     IOPS_OT_MaterialMenu,
     IOPS_OT_MaterialRename,
+    IOPS_OT_MaterialOpenInShaderEditor,
     IOPS_OT_MaterialReplaceWith,
     IOPS_OT_MaterialsRegeneratePreviews,
 )
@@ -65,6 +66,7 @@ CLASSES = (
     IOPS_OT_MaterialReplaceWith,
     IOPS_OT_MaterialFakeUser,
     IOPS_OT_MaterialsRegeneratePreviews,
+    IOPS_OT_MaterialOpenInShaderEditor,
 )
 
 __all__ = ("CLASSES", "register_props", "unregister_props")
