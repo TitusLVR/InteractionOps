@@ -1,5 +1,7 @@
 # Edge Slide
 
+![Edge Slide](../img/ops/op_mesh_edge_slide.png)
+
 Cuts a new edge loop beside each selected chain of edges, at a set distance from it. The width is measured in the surface on one side of the chain, so on a folded strip such as a fillet it is the distance along the surface, not a straight chord. Every chain vertex is joined to its new vertex, so the strip between the two loops becomes quads where it can. Drag for width, type an exact value or Ctrl-snap it to a vertex, and flip the side of any chain with F. Edit Mesh mode.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the iOps pie / operator search. Also available: iOps Pie › Edge Slide.
