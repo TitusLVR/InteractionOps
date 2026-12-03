@@ -181,9 +181,30 @@ def _active_local(context):
     return mat if mat is not None and mat.library is None else None
 
 
-class IOPS_OT_MaterialsMarkAsset(bpy.types.Operator):
-    """Mark the panel's active material as an asset of this file, with a
-    generated preview, so the asset shelf shows it"""
+class _TargetProps:
+    # set by the per-material menu; empty: the panel's active material
+    material: bpy.props.StringProperty(options={"SKIP_SAVE", "HIDDEN"})
+    library: bpy.props.StringProperty(options={"SKIP_SAVE", "HIDDEN"})
+
+    def target(self, context):
+        if self.material:
+            mat = common.find_material(self.material, self.library)
+            return mat if mat is not None and mat.library is None else None
+        return _active_local(context)
+
+
+def _poll_targets(context):
+    """The materials a Mark / Clear Asset button may stand for: the active
+    one, and the target of the per-material menu while it is open."""
+    menu = state.menu_target()
+    menu = menu if menu is not None and menu.library is None else None
+    return [m for m in (_active_local(context), menu) if m is not None]
+
+
+class IOPS_OT_MaterialsMarkAsset(_TargetProps, bpy.types.Operator):
+    """Mark the material (the panel's active one, or the one its menu was
+    opened for) as an asset of this file, with a generated preview, so the
+    asset shelf shows it"""
 
     bl_idname = "iops.materials_mark_asset"
     bl_label = "Mark as Asset"
@@ -191,11 +212,13 @@ class IOPS_OT_MaterialsMarkAsset(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        mat = _active_local(context)
-        return mat is not None and mat.asset_data is None
+        return any(m.asset_data is None for m in _poll_targets(context))
 
     def execute(self, context):
-        mat = _active_local(context)
+        mat = self.target(context)
+        if mat is None or mat.asset_data is not None:
+            self.report({"INFO"}, "No local material without an asset mark")
+            return {"CANCELLED"}
         mat.asset_mark()
         try:
             mat.asset_generate_preview()
@@ -205,9 +228,9 @@ class IOPS_OT_MaterialsMarkAsset(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class IOPS_OT_MaterialsClearAsset(bpy.types.Operator):
-    """Clear the asset mark of the panel's active material (the material
-    itself stays)"""
+class IOPS_OT_MaterialsClearAsset(_TargetProps, bpy.types.Operator):
+    """Clear the asset mark of the material (the panel's active one, or the
+    one its menu was opened for); the material itself stays"""
 
     bl_idname = "iops.materials_clear_asset"
     bl_label = "Clear Asset"
@@ -215,11 +238,13 @@ class IOPS_OT_MaterialsClearAsset(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        mat = _active_local(context)
-        return mat is not None and mat.asset_data is not None
+        return any(m.asset_data is not None for m in _poll_targets(context))
 
     def execute(self, context):
-        mat = _active_local(context)
+        mat = self.target(context)
+        if mat is None or mat.asset_data is None:
+            self.report({"INFO"}, "No local material with an asset mark")
+            return {"CANCELLED"}
         mat.asset_clear()
         self.report({"INFO"}, f"Cleared the asset mark of {mat.name}")
         return {"FINISHED"}

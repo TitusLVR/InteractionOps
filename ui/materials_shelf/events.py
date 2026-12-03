@@ -8,12 +8,14 @@ selection, tools and other modals get every event outside the strip
 untouched. Inside it the event is consumed:
 - mouse move: hover (cell, badge, tool, resize edge) + viewport highlight
 - wheel: scroll one row; Ctrl+wheel: thumbnail size
-- right press: swallowed (no viewport menu under the shelf)
+- right press: the material's menu on a cell, swallowed elsewhere (no
+  viewport menu under the shelf)
 - left press: a modal for ONE gesture: click (release on the same target),
   drag of a cell (drop on the viewport), or resize (top edge)
 Clicks run the existing operators (iops.material_assign,
 iops.materials_merge_duplicates, iops.materials_select_users,
-iops.material_new, ...), so undo and reports match the panel.
+iops.material_menu, iops.material_new, ...), so undo and reports match the
+panel.
 """
 import time
 
@@ -28,6 +30,8 @@ from . import STATE, compute, highlight, shelf_active, shelf_region, \
     tag_redraw_all, ui_scale
 
 MOVE = {"MOUSEMOVE", "INBETWEEN_MOUSEMOVE"}
+# hit kinds that belong to one material cell
+CELL_KINDS = {"cell", "dup", "users"}
 # a toolbar tooltip shows after the mouse rested on the button this long
 TOOLTIP_DELAY = 0.4
 
@@ -58,7 +62,7 @@ def _has_dup(rows, by_key):
 
 
 def _set_hover(context, area, kind, data, rows, by_key):
-    if kind in {"cell", "dup", "users"}:
+    if kind in CELL_KINDS:
         new = (area.as_pointer(), data, kind)
         mat = by_key.get(rows[data].key)
     elif kind == "tool":
@@ -195,6 +199,13 @@ class IOPS_OT_material_shelf_event(bpy.types.Operator):
             area.tag_redraw()
             return {"CANCELLED"}
         if et == "RIGHTMOUSE":
+            # right click on a material: its menu; elsewhere on the shelf
+            # the click is only swallowed
+            if event.value == "PRESS" and kind in CELL_KINDS:
+                mat = by_key.get(rows[data].key)
+                if mat is not None:
+                    name, lib = common.material_key(mat)
+                    bpy.ops.iops.material_menu(material=name, library=lib)
             return {"CANCELLED"}
         if et == "LEFTMOUSE" and event.value == "PRESS":
             return self._begin(context, event, lay, rows, by_key, kind, data)
@@ -210,7 +221,7 @@ class IOPS_OT_material_shelf_event(bpy.types.Operator):
                                         core.DRAG_THRESHOLD * ui_scale(context))
         self.bvh = {}
         self.key = None
-        if kind in {"cell", "dup", "users"}:
+        if kind in CELL_KINDS:
             self.key = rows[data].key
             self.row = rows[data]
         if kind == "resize":
@@ -314,7 +325,7 @@ class IOPS_OT_material_shelf_event(bpy.types.Operator):
             return      # released somewhere else: no click
         if kind == "tool":
             self._tool(context, event, data)
-        elif kind in {"cell", "dup", "users"}:
+        elif kind in CELL_KINDS:
             self._cell(context, event, kind, by_key.get(self.key))
 
     def _cell(self, context, event, kind, mat):

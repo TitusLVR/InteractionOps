@@ -139,6 +139,15 @@ def _tick():
     return CHECK_INTERVAL
 
 
+def regenerate(keys):
+    """Drop the cached textures of `keys` and queue their previews for a new
+    render (one at a time, see _tick)."""
+    for key in keys:
+        _TEX.pop(key, None)
+        _REQUESTED.pop(key, None)
+        _PENDING.add(key)
+
+
 def free_all():
     _TEX.clear()
     _SEEN.clear()

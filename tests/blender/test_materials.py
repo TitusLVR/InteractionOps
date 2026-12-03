@@ -1388,6 +1388,167 @@ def test_shelf_unregister_is_clean():
     assert draw2.handler_installed()
 
 
+
+# ----------------------------------------------------------------------
+# per-material menu (operators/materials/item_menu.py)
+# ----------------------------------------------------------------------
+def linked_material(name, lib_file):
+    path = os.path.join(tempfile.gettempdir(), lib_file)
+    ext = mat(name)
+    bpy.data.libraries.write(path, {ext})
+    bpy.data.materials.remove(ext)
+    with bpy.data.libraries.load(path, link=True) as (_src, dst):
+        dst.materials = [name]
+    return dst.materials[0]
+
+
+def test_item_menu_target_and_family():
+    reset()
+    from InteractionOps.operators.materials import item_menu, state
+    a, a1, b = mat("Steel"), mat("Steel.001"), mat("Wood")
+    state.set_menu_target(a1)
+    assert state.menu_target() == a1
+    assert item_menu.has_duplicate_family(a)
+    assert item_menu.has_duplicate_family(a1)
+    assert not item_menu.has_duplicate_family(b)
+    # a key, not a pointer: a removed target resolves to None
+    bpy.data.materials.remove(a1)
+    assert state.menu_target() is None
+    assert not item_menu.has_duplicate_family(a)
+    # the menu operator refuses a missing material without opening anything
+    assert bpy.ops.iops.material_menu(material="Missing") == {"CANCELLED"}
+
+
+def test_item_rename_keeps_active():
+    reset()
+    a = mat("Old")
+    mat("Taken")
+    st = bpy.context.window_manager.iops_materials
+    st.active_name, st.active_library = "Old", ""
+    assert bpy.ops.iops.material_rename(material="Old",
+                                        new_name="New") == {"FINISHED"}
+    assert a.name == "New" and st.active_name == "New"
+    # an empty name is refused
+    assert bpy.ops.iops.material_rename(material="New",
+                                        new_name="  ") == {"CANCELLED"}
+    # a taken name: Blender's suffix, reported
+    assert bpy.ops.iops.material_rename(material="New",
+                                        new_name="Taken") == {"FINISHED"}
+    assert a.name != "Taken" and a.name.startswith("Taken")
+
+
+def test_item_linked_refuses_rename_delete_fake_user():
+    reset()
+    linked = linked_material("ExtItem", "iops_mat_test_item_lib.blend")
+    lib = linked.library.filepath
+    assert bpy.ops.iops.material_rename(material="ExtItem", library=lib,
+                                        new_name="X") == {"CANCELLED"}
+    assert bpy.ops.iops.material_delete(material="ExtItem",
+                                        library=lib) == {"CANCELLED"}
+    assert bpy.ops.iops.material_fake_user(material="ExtItem",
+                                           library=lib) == {"CANCELLED"}
+    assert linked.name == "ExtItem"
+    assert bpy.data.materials.get(("ExtItem", lib)) is not None
+    # duplicate makes a local copy
+    assert bpy.ops.iops.material_duplicate(material="ExtItem",
+                                           library=lib) == {"FINISHED"}
+    copy = bpy.data.materials.get("ExtItem Copy")
+    assert copy is not None and copy.library is None
+
+
+def test_item_delete_and_duplicate():
+    reset()
+    a = mat("Paint")
+    box = cube("Box")
+    give_slots(box, a)
+    a.asset_mark()
+    st = bpy.context.window_manager.iops_materials
+    assert bpy.ops.iops.material_duplicate(material="Paint") == {"FINISHED"}
+    copy = bpy.data.materials.get("Paint Copy")
+    assert copy is not None and copy.asset_data is None
+    assert st.active_name == "Paint Copy"
+    assert bpy.ops.iops.material_duplicate(material="Paint") == {"FINISHED"}
+    assert bpy.data.materials.get("Paint Copy 2") is not None
+    # EXEC_DEFAULT skips the confirmation
+    assert bpy.ops.iops.material_delete(material="Paint") == {"FINISHED"}
+    assert bpy.data.materials.get("Paint") is None
+    assert slot_mats(box) == [None]
+
+
+def test_item_fake_user_toggle():
+    reset()
+    a = mat("Keep")
+    assert not a.use_fake_user
+    assert bpy.ops.iops.material_fake_user(material="Keep") == {"FINISHED"}
+    assert a.use_fake_user
+    assert bpy.ops.iops.material_fake_user(material="Keep") == {"FINISHED"}
+    assert not a.use_fake_user
+
+
+def _replace_ident(source, target):
+    from InteractionOps.operators.materials import item_menu
+
+    class _Op:
+        material, library = source, ""
+    item_menu._replace_items(_Op, bpy.context)
+    keys = item_menu._REPLACE_ITEMS["keys"]
+    ident = next(i for i, k in keys.items() if k == (target, ""))
+    assert all(k != (source, "") for k in keys.values())
+    return ident
+
+
+def test_item_replace_with():
+    reset()
+    a, b = mat("A"), mat("B")
+    box, other = cube("Box"), cube("Other")
+    give_slots(box, a, b)
+    set_face_indices(box, [0, 1, 0, 1, 0, 1])
+    give_slots(other, a)
+    # not selected: Replace With works file-wide
+    select()
+    assert bpy.ops.iops.material_replace_with(
+        material="A", target=_replace_ident("A", "B")) == {"FINISHED"}
+    assert slot_mats(box) == ["B"], slot_mats(box)
+    assert face_indices(box) == [0] * 6
+    assert slot_mats(other) == ["B"]
+    assert a.users == 0
+
+
+def test_item_replace_linked_source():
+    reset()
+    linked = linked_material("ExtRep", "iops_mat_test_item_lib2.blend")
+    lib = linked.library.filepath
+    mat("B")
+    box = cube("Box")
+    give_slots(box, linked)
+    from InteractionOps.operators.materials import item_menu
+
+    class _Op:
+        material, library = "ExtRep", lib
+    item_menu._replace_items(_Op, bpy.context)
+    ident = next(i for i, k in item_menu._REPLACE_ITEMS["keys"].items()
+                 if k == ("B", ""))
+    assert bpy.ops.iops.material_replace_with(
+        material="ExtRep", library=lib, target=ident) == {"FINISHED"}
+    assert slot_mats(box) == ["B"]
+
+
+def test_item_mark_and_clear_asset_target():
+    reset()
+    m, other = mat("Paint"), mat("Other")
+    st = bpy.context.window_manager.iops_materials
+    st.active_name, st.active_library = "Other", ""
+    from InteractionOps.operators.materials import state
+    state.set_menu_target(m)
+    assert bpy.ops.iops.materials_mark_asset(material="Paint") == {"FINISHED"}
+    assert m.asset_data is not None and other.asset_data is None
+    assert bpy.ops.iops.materials_clear_asset(material="Paint") == {"FINISHED"}
+    assert m.asset_data is None
+    # without a target the active material is used, as before
+    assert bpy.ops.iops.materials_mark_asset() == {"FINISHED"}
+    assert other.asset_data is not None
+    state.set_menu_target(None)
+
 TESTS = [
     test_prefs_json_roundtrip,
     test_ui_mode_polls,
@@ -1452,6 +1613,14 @@ TESTS = [
     test_remove_unused_slots_edit_mode,
     test_clear_selected_and_scene,
     test_delete_unused,
+    test_item_menu_target_and_family,
+    test_item_rename_keeps_active,
+    test_item_linked_refuses_rename_delete_fake_user,
+    test_item_delete_and_duplicate,
+    test_item_fake_user_toggle,
+    test_item_replace_with,
+    test_item_replace_linked_source,
+    test_item_mark_and_clear_asset_target,
     test_shelf_unregister_is_clean,
 ]
 

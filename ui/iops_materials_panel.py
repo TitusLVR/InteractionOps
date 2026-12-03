@@ -8,7 +8,7 @@ visible list rows, the current gallery page) ask for one.
 """
 import bpy
 
-from ..operators.materials import common, state
+from ..operators.materials import common, item_menu, state
 from ..utils import materials_core as core
 
 # Row info for the UIList, filled by filter_items() and read by draw_item()
@@ -215,8 +215,67 @@ class IOPS_MT_materials_functions(bpy.types.Menu):
         layout.operator("iops.materials_delete_unused",
                         text="Delete Unused Materials...", icon="TRASH")
         layout.separator()
+        layout.operator("iops.materials_regenerate_previews",
+                        icon="FILE_REFRESH")
+        layout.separator()
         layout.operator("iops.materials_mark_asset", icon="ASSET_MANAGER")
         layout.operator("iops.materials_clear_asset", icon="X")
+
+
+class IOPS_MT_material_item(bpy.types.Menu):
+    """Functions of one material: opened by iops.material_menu from a list
+    row or a shelf cell, for the material it stored as the menu target"""
+
+    bl_label = "Material"
+    bl_idname = "IOPS_MT_material_item"
+
+    def draw(self, context):
+        layout = self.layout
+        mat = state.menu_target()
+        if mat is None:
+            layout.label(text="Material not found", icon="ERROR")
+            return
+        key = common.material_key(mat)
+        linked = common.is_linked(mat)
+        layout.operator_context = "INVOKE_DEFAULT"
+
+        def item(lay, idname, text, icon, enabled=True):
+            if not enabled:
+                lay = lay.column()
+                lay.enabled = False
+            op = lay.operator(idname, text=text, icon=icon)
+            op.material, op.library = key
+            return op
+
+        layout.label(text=mat.name, icon="LINKED" if linked else "MATERIAL")
+        layout.separator()
+        item(layout, "iops.material_rename", "Rename...", "GREASEPENCIL",
+             enabled=not linked)
+        item(layout, "iops.material_duplicate", "Duplicate", "DUPLICATE")
+        item(layout, "iops.material_delete", "Delete", "TRASH",
+             enabled=not linked)
+        layout.separator()
+        item(layout, "iops.materials_select_users", "Select Objects Using",
+             "RESTRICT_SELECT_OFF")
+        item(layout, "iops.material_replace_with", "Replace With...",
+             "UV_SYNC_SELECT")
+        if item_menu.has_duplicate_family(mat):
+            op = layout.operator("iops.materials_merge_duplicates",
+                                 text="Merge Duplicates",
+                                 icon="AUTOMERGE_OFF")
+            op.base = core.base_name(mat.name)
+        item(layout, "iops.materials_regenerate_previews",
+             "Regenerate Thumbnail", "FILE_REFRESH")
+        layout.separator()
+        item(layout, "iops.material_fake_user", "Fake User",
+             "FAKE_USER_ON" if mat.use_fake_user else "FAKE_USER_OFF",
+             enabled=not linked)
+        if mat.asset_data is None:
+            item(layout, "iops.materials_mark_asset", "Mark as Asset",
+                 "ASSET_MANAGER", enabled=not linked)
+        else:
+            item(layout, "iops.materials_clear_asset", "Clear Asset", "X",
+                 enabled=not linked)
 
 
 def ui_mode(context):
@@ -325,10 +384,33 @@ class IOPS_OT_Call_Materials_Panel(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _button_context_menu(self, context):
+    """Right click on a material button of the list or the gallery: the
+    per-material menu, in Blender's own button context menu."""
+    button = getattr(context, "button_operator", None)
+    if button is None or button.bl_rna.identifier != "IOPS_OT_material_assign":
+        return
+    mat = common.find_material(button.material, button.library)
+    if mat is None:
+        return
+    state.set_menu_target(mat)
+    self.layout.separator()
+    self.layout.menu("IOPS_MT_material_item", text=mat.name, icon="MATERIAL")
+
+
+def register_context_menu():
+    bpy.types.UI_MT_button_context_menu.prepend(_button_context_menu)
+
+
+def unregister_context_menu():
+    bpy.types.UI_MT_button_context_menu.remove(_button_context_menu)
+
+
 UI_CLASSES = (
     IOPS_UL_Materials,
     IOPS_OT_MaterialsGalleryPage,
     IOPS_MT_materials_functions,
+    IOPS_MT_material_item,
     IOPS_PT_Materials_Panel,
     IOPS_OT_Call_Materials_Panel,
 )

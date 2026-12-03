@@ -22,6 +22,15 @@ from .functions import (
     IOPS_OT_MaterialsRemoveUnusedSlots,
     IOPS_OT_MaterialsSelectUsers,
 )
+from .item_menu import (
+    IOPS_OT_MaterialDelete,
+    IOPS_OT_MaterialDuplicate,
+    IOPS_OT_MaterialFakeUser,
+    IOPS_OT_MaterialMenu,
+    IOPS_OT_MaterialRename,
+    IOPS_OT_MaterialReplaceWith,
+    IOPS_OT_MaterialsRegeneratePreviews,
+)
 from .remap import IOPS_OT_MaterialsRemap
 from .state import (
     IOPS_MaterialsRemapRow,
@@ -49,6 +58,13 @@ CLASSES = (
     IOPS_OT_MaterialsMarkAsset,
     IOPS_OT_MaterialsClearAsset,
     IOPS_OT_MaterialsLibraryAdd,
+    IOPS_OT_MaterialMenu,
+    IOPS_OT_MaterialRename,
+    IOPS_OT_MaterialDelete,
+    IOPS_OT_MaterialDuplicate,
+    IOPS_OT_MaterialReplaceWith,
+    IOPS_OT_MaterialFakeUser,
+    IOPS_OT_MaterialsRegeneratePreviews,
 )
 
 __all__ = ("CLASSES", "register_props", "unregister_props")

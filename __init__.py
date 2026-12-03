@@ -941,6 +941,7 @@ def register():
     _attr_panel.register_attribute_ui()
     _materials.register_props()
     _materials_shelf.register_shelf_ui()
+    _materials_panel.register_context_menu()
 
     from .ui.iops_pie_edit import register_empty_size_prop
     register_empty_size_prop()
@@ -1054,6 +1055,7 @@ def unregister():
     except Exception as exc:
         print(f"IOPS materials: shelf unregister failed: {exc}")
     try:
+        _materials_panel.unregister_context_menu()
         _materials_shelf.unregister_shelf_ui()
         _materials.unregister_props()
     except Exception as exc:

@@ -110,6 +110,22 @@ def active_material(context=None):
 
 
 # ----------------------------------------------------------------------
+# Target of the per-material menu (IOPS_MT_material_item): set by
+# iops.material_menu right before it opens the menu. A key, not a pointer,
+# so a stale target after undo / file load resolves to None.
+# ----------------------------------------------------------------------
+_MENU_TARGET = {"key": ("", "")}
+
+
+def set_menu_target(mat):
+    _MENU_TARGET["key"] = common.material_key(mat) if mat else ("", "")
+
+
+def menu_target():
+    return common.find_material(*_MENU_TARGET["key"])
+
+
+# ----------------------------------------------------------------------
 # Source sets: recomputed only after a depsgraph update / undo / load, so a
 # panel redraw does not walk every object's slots.
 # ----------------------------------------------------------------------
