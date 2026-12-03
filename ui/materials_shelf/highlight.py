@@ -130,12 +130,6 @@ def _draw_fill(shader, batch):
     # Depth pre-pass: with viewport overlays off there is no scene depth to
     # test against, and the fill (depth_mask off) stacked every inner layer.
     # Writing the fill's own depth first leaves only its front layer.
-    # With overlays off the depth buffer is not the scene's (stale data from
-    # an earlier view), so the fill was clipped away after the view moved:
-    # start from a clean depth.
-    space = bpy.context.space_data
-    if space is not None and not space.overlay.show_overlays:
-        gpu.state.active_framebuffer_get().clear(depth=1.0)
     with draw_scope(depth="LESS_EQUAL", depth_mask=True,
                     color_mask=(False, False, False, False)):
         batch.draw(shader)

@@ -20,6 +20,7 @@ is reference-counted per window, so it's cheap and self-cleaning.
 from __future__ import annotations
 
 import bpy
+import gpu
 
 
 # (window.as_pointer()) -> [timer, refcount]
@@ -72,10 +73,26 @@ def _release_ticker(win_id: int) -> None:
     _TICKERS.pop(win_id, None)
 
 
-class _SafeProxy:
-    __slots__ = ("_cb", "_space", "_region", "_handle", "_dead", "_win_id")
+def _clear_stale_depth() -> None:
+    """With viewport overlays off Blender gives a POST_VIEW handler no scene
+    depth: the buffer holds leftovers of earlier frames, and every depth-tested
+    draw is cut or dropped once the view moves. Start such a handler from a
+    clean depth so previews draw complete."""
+    space = bpy.context.space_data
+    if space is None or space.type != "VIEW_3D" or space.overlay.show_overlays:
+        return
+    try:
+        gpu.state.active_framebuffer_get().clear(depth=1.0)
+    except (AttributeError, RuntimeError, ReferenceError):
+        pass
 
-    def __init__(self, cb, space, region):
+
+class _SafeProxy:
+    __slots__ = ("_cb", "_space", "_region", "_handle", "_dead", "_win_id",
+                 "_clean_depth")
+
+    def __init__(self, cb, space, region, clean_depth=False):
+        self._clean_depth = clean_depth
         self._cb = cb
         self._space = space
         self._region = region
@@ -87,6 +104,8 @@ class _SafeProxy:
         if self._dead:
             return
         try:
+            if self._clean_depth:
+                _clear_stale_depth()
             self._cb(*args)
         except ReferenceError:
             self._dead = True
@@ -105,7 +124,8 @@ def safe_handler_add(space_type, callback, args, region, draw_type,
     idle. The timer is shared/refcounted per window and is released
     automatically when the matching `safe_handler_remove` runs.
     """
-    proxy = _SafeProxy(callback, space_type, region)
+    proxy = _SafeProxy(callback, space_type, region,
+                       clean_depth=(draw_type == "POST_VIEW"))
     proxy._handle = space_type.draw_handler_add(proxy, args, region, draw_type)
     if tick:
         window = bpy.context.window
