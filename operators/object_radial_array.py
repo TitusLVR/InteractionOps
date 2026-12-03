@@ -51,6 +51,7 @@ CLONE_DUP          = "DUPLICATE"
 CLONE_INST         = "INSTANCE"
 CLONE_REPLACE      = "REPLACE"
 CLONE_CYCLE        = (CLONE_DUP, CLONE_INST, CLONE_REPLACE)
+CLONE_LABELS       = {CLONE_DUP: "Duplicate", CLONE_INST: "Linked", CLONE_REPLACE: "Replace"}
 
 SOURCE_ACTIVE      = "ACTIVE"        # only the active object (no children)
 SOURCE_HIERARCHY   = "HIERARCHY"     # active + its parented children (single subtree)
@@ -549,6 +550,21 @@ def _mesh_geom_cache(obj):
                 loops[lt.loops[2]].vertex_index)
                for lt in mesh.loop_triangles]
     return verts_local, edge_pairs, tri_idx
+
+
+# Corners of Object.bound_box: 0 (-x -y -z), 1 (-x -y +z), 2 (-x +y +z), 3 (-x +y -z),
+# 4..7 the same at +x. Quads wound counter-clockwise seen from outside (back-face culling).
+_BOX_EDGES = ((0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4),
+              (0, 4), (1, 5), (2, 6), (3, 7))
+_BOX_QUADS = ((0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2))
+_BOX_TRIS = tuple(t for a, b, c, d in _BOX_QUADS for t in ((a, b, c), (a, c, d)))
+
+
+def _box_geom_cache(obj):
+    """The object's bounding box in the `_mesh_geom_cache` format: 8 vertices,
+    12 edges, 12 triangles. The light-mode preview of heavy sources."""
+    verts_local = [Vector(c) for c in obj.bound_box]
+    return verts_local, list(_BOX_EDGES), list(_BOX_TRIS)
 
 
 def _mesh_edge_segments_world(obj_mw, geom):
@@ -1138,8 +1154,7 @@ def _enum_items(ids, labels):
 
 
 _PIVOT_ITEMS = _enum_items(PIVOT_CYCLE, PIVOT_LABELS)
-_CLONE_ITEMS = _enum_items(CLONE_CYCLE, {CLONE_DUP: "Duplicate", CLONE_INST: "Linked",
-                                         CLONE_REPLACE: "Replace"})
+_CLONE_ITEMS = _enum_items(CLONE_CYCLE, CLONE_LABELS)
 _ARC_ITEMS = _enum_items(ARC_CYCLE, ARC_LABELS)
 _AXIS_ITEMS = _enum_items(tuple(AXIS_LABELS), AXIS_LABELS)
 _ALIGN_ITEMS = _enum_items(ALIGN_CYCLE, ALIGN_LABELS)
@@ -1194,6 +1209,11 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                                options={"SKIP_SAVE"})
     pool_seed: IntProperty(name="Seed", default=12345, min=0, options={"SKIP_SAVE"})
     match_active: BoolProperty(name="Match", default=False, options={"SKIP_SAVE"})
+    light_mode: BoolProperty(
+        name="Linked Copies for Heavy Source",
+        description="The source has more polygons than the Heavy Source Polygons preference: "
+                    "Duplicate makes linked copies instead of copying the mesh",
+        default=False, options={"SKIP_SAVE"})
 
     # --- the confirmed run, for the redo panel (hidden) ---
     locked_slots_data: StringProperty(default="", options={"HIDDEN", "SKIP_SAVE"})
@@ -1201,6 +1221,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
     baked_axis: FloatVectorProperty(size=3, default=(0.0, 0.0, 1.0), options={"HIDDEN", "SKIP_SAVE"})
     baked_cursor: FloatVectorProperty(size=16, options={"HIDDEN", "SKIP_SAVE"})
     is_baked: BoolProperty(default=False, options={"HIDDEN", "SKIP_SAVE"})
+    source_polygons: IntProperty(default=0, options={"HIDDEN", "SKIP_SAVE"})
 
     # Every property the reset (B) puts back to its default.
     _TUNABLES = ("count", "pivot_mode", "clone_mode", "arc_mode", "axis_mode", "align_mode",
@@ -1268,6 +1289,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self.sources = []
         self._mesh_cache = {}
         self._ghost_cache = None
+        self._source_polygons = 0          # polygons of the unique meshes in the sources
+        self._copy_polygons = 0            # polygons one slot copies (every object)
+        self._light_checked = False        # light mode is decided once per run
         self.pivot_co = context.scene.cursor.location.copy()
         self.pivot_obj = None
 
@@ -1292,6 +1316,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
 
         self._history = [self._snapshot()]   # seed undo history with the initial state
         self._hist_i = 0
+        if self.light_mode:
+            self.report({"INFO"}, f"Heavy source ({self._source_polygons:,} polygons): linked clones "
+                                  f"and a bounding box preview. D makes full copies")
         return None
 
     def invoke(self, context, event):
@@ -1341,6 +1368,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 self._cached_axis_vec = Vector(self.baked_axis)
                 self._axis_baked = True
         self.locked_slots = _parse_slots(self.locked_slots_data)
+        self._light_checked = True         # light_mode comes from the property as confirmed
         self._resolve_pivot(context)
         self._rebuild_sources(context, geometry=False)
         if not self.subtree_data:
@@ -1361,7 +1389,28 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self.baked_axis = _resolve_axis(self, context)
         m = context.scene.cursor.matrix
         self.baked_cursor = [m[r][c] for r in range(4) for c in range(4)]
+        self.source_polygons = self._source_polygons
         self.is_baked = True
+
+    def _effective_clone_mode(self):
+        """Light mode turns Duplicate into Linked without touching clone_mode,
+        so the remembered clone type stays what the user picked."""
+        if self.light_mode and self.clone_mode == CLONE_DUP:
+            return CLONE_INST
+        return self.clone_mode
+
+    def _clone_label(self):
+        if self.light_mode and self.clone_mode == CLONE_DUP:
+            return f"Linked (heavy source, {getattr(self, '_source_polygons', 0):,} polygons)"
+        return CLONE_LABELS.get(self.clone_mode, self.clone_mode)
+
+    def _copied_polygons(self):
+        """Polygons that full copies of the clones to build would add."""
+        slots = [ci for ci in _drawn_slot_range(self) if ci not in self.locked_slots]
+        if self.source_mode == SOURCE_POOL:
+            per_slot = self._copy_polygons / max(1, len(self.subtree_data))
+            return int(per_slot * len(slots))
+        return self._copy_polygons * len(slots)
 
     def draw(self, context):
         layout = self.layout
@@ -1371,6 +1420,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         col.prop(self, "count")
         col.prop(self, "arc_mode")
         col.prop(self, "clone_mode")
+        threshold = _addon_prefs(context, "radial_array_heavy_polygons", 0)
+        if self.clone_mode == CLONE_DUP and threshold and self.source_polygons > threshold:
+            col.prop(self, "light_mode")
         col.prop(self, "align_mode")
         col.prop(self, "source_mode")
         col.prop(self, "skip_first")
@@ -1416,7 +1468,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         tab("Alignment (R)", lambda: _align_label(self.align_mode), "str",
             lambda: self.align_mode != ALIGN_ALIGN)
         tab("Source (T)", lambda: self.source_mode, "str", lambda: self.source_mode != SOURCE_GROUP)
-        tab("Clone Type (D)", lambda: self.clone_mode, "str", lambda: self.clone_mode != CLONE_DUP)
+        tab("Clone Type (D)", self._clone_label, "str",
+            lambda: self.clone_mode != CLONE_DUP or self.light_mode)
         tab("Start Point (S)", lambda: self.skip_first, "bool", lambda: self.skip_first)
         tab("End Point (F)", lambda: self.end_inclusive, "bool", lambda: self.arc_mode != ARC_FULL)
         tab("Rotation Step (1 to 5)", lambda: math.degrees(self.local_rot_step), "float",
@@ -1539,6 +1592,12 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             return {"RUNNING_MODAL"}
 
         if event.type == "D" and event.value == "PRESS":
+            if self.light_mode and self.clone_mode == CLONE_DUP:
+                # First D on a heavy source: full copies, stated in polygons.
+                self.light_mode = False
+                self.report({"WARNING"}, f"Full copies of a heavy source: "
+                                         f"{self._copied_polygons():,} polygons will be copied")
+                return {"RUNNING_MODAL"}
             self.clone_mode = _cycle(self.clone_mode, CLONE_CYCLE)
             return {"RUNNING_MODAL"}
 
@@ -2094,12 +2153,33 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self.subtree_data = _build_subtree_data(roots, include_children)
         self.sources = roots
         self.anchor_obj = anchor
+        meshes = {}
+        copy_polygons = 0
+        for sub in self.subtree_data:
+            for child_obj, _rel in sub:
+                try:
+                    if child_obj.type == "MESH" and child_obj.data is not None:
+                        n = len(child_obj.data.polygons)
+                        meshes[child_obj.data.name_full] = n
+                        copy_polygons += n
+                except ReferenceError:
+                    pass
+        self._source_polygons = sum(meshes.values())
+        self._copy_polygons = copy_polygons
+        threshold = _addon_prefs(context, "radial_array_heavy_polygons", 0)
+        heavy = bool(threshold) and self._source_polygons > threshold
+        if not getattr(self, "_light_checked", True):
+            self._light_checked = True
+            self.light_mode = heavy
+        # Heavy sources preview as bounding boxes even after D turned light
+        # mode off: the full mesh preview is per-vertex Python work per clone.
+        geom_fn = _box_geom_cache if heavy else _mesh_geom_cache
         cache = {}
         for sub in (self.subtree_data if geometry else ()):
             for child_obj, _rel in sub:
                 if child_obj.type == "MESH" and child_obj.data is not None and child_obj not in cache:
                     try:
-                        cache[child_obj] = _mesh_geom_cache(child_obj)
+                        cache[child_obj] = geom_fn(child_obj)
                     except (ReferenceError, AttributeError):
                         pass
         self._mesh_cache = cache
@@ -2262,7 +2342,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             clone_map = {}
             for child_obj, _rel in subtree:
                 new = child_obj.copy()
-                if self.clone_mode == CLONE_DUP and child_obj.data is not None:
+                if self._effective_clone_mode() == CLONE_DUP and child_obj.data is not None:
                     new.data = child_obj.data.copy()
                 # Clones live only in the addon's _RadialArray_ collection. Fall back
                 # to the source object's collections only when there's no ra_coll.

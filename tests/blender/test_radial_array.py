@@ -13,6 +13,7 @@ Not collected by pytest (tests/conftest.py ignores tests/blender).
 import math
 import os
 import sys
+import time
 import traceback
 
 import bmesh
@@ -169,8 +170,9 @@ def drive_modal(events, setup=None):
             out["props"] = {k: (v if isinstance(v, (str, int, float, bool)) else tuple(v))
                             for k, v in self.as_keywords().items()}
             out["locked"] = set(self.locked_slots)
-            out["light_mode"] = getattr(self, "light_mode", None)
-            out["reports"] = []
+            out["light_mode"] = self.light_mode
+            out["cache_sizes"] = sorted(len(g[0]) for g in self._mesh_cache.values())
+            out.update(getattr(self, "_test_out", {}))
         except Exception:
             out["error"] = traceback.format_exc()
         return {"FINISHED"}
@@ -422,6 +424,114 @@ def test_preferences_saved_section():
         prefs().radial_array_remember_settings = True
 
 
+def grid(name, segments=388, location=(2.0, 0.0, 0.0)):
+    """A flat grid of segments**2 quads (388 -> 150,544 polygons)."""
+    data = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    bmesh.ops.create_grid(bm, x_segments=segments, y_segments=segments, size=0.5)
+    bm.to_mesh(data)
+    bm.free()
+    ob = bpy.data.objects.new(name, data)
+    bpy.context.scene.collection.objects.link(ob)
+    ob.location = location
+    return ob
+
+
+def test_box_geometry_faces_outward():
+    reset()
+    ob = cube("Box", location=(0.0, 0.0, 0.0), size=1.0)
+    bpy.context.view_layer.update()
+    verts, edges, tris = op_module()._box_geom_cache(ob)
+    assert len(verts) == 8 and len(edges) == 12 and len(tris) == 12
+    for a, b, c in tris:
+        n = (verts[b] - verts[a]).cross(verts[c] - verts[a])
+        centroid = (verts[a] + verts[b] + verts[c]) / 3.0
+        assert n.dot(centroid) > 0, "box triangle wound inward"
+    for a, b in edges:
+        assert abs((verts[a] - verts[b]).length - 1.0) < 1e-6, "box edge is not a cube side"
+
+
+def test_light_mode_heavy_source():
+    reset()
+    src = grid("Heavy")
+    select(src)
+    assert prefs().radial_array_heavy_polygons == 50000
+    timing = {}
+
+    def count_12(op, context):
+        op.count = 12
+        op._dirty = True
+
+    def time_preview(op, context):
+        mod = op_module()
+        t0 = time.perf_counter()
+        for i in range(20):                 # every hover change rebuilds the preview
+            op._hover_slot = 1 + i % 11
+            op._dirty = True
+            mod._build_ghost_segments(op, context)
+        timing["preview"] = (time.perf_counter() - t0) / 20
+        t0 = time.perf_counter()
+        op._rebuild_sources(context)
+        timing["sources"] = time.perf_counter() - t0
+        op._test_out = {"segs": len(mod._build_ghost_segments(op, context)[0]),
+                        "label": op._clone_label()}
+
+    out = drive_modal([count_12, time_preview, key("RET")])
+    print(f"    150,544 polygons x 12: preview rebuild {timing['preview'] * 1000:.2f} ms, "
+          f"source scan {timing['sources'] * 1000:.2f} ms")
+    assert out["light_mode"] is True
+    assert out["cache_sizes"] == [8], out["cache_sizes"]
+    assert out["segs"] == 11 * 12, out["segs"]
+    assert timing["preview"] < 0.05, timing
+    assert timing["sources"] < 0.5, timing
+    assert out["label"] == "Linked (heavy source, 150,544 polygons)", out["label"]
+    kw = out["props"]
+    assert kw["clone_mode"] == "DUPLICATE", "light mode must not change the remembered clone type"
+    assert kw["light_mode"] is True and kw["source_polygons"] == 150544, kw
+    got = clones()
+    assert len(got) == 11 and all(o.data is src.data for o in got), "light mode makes linked clones"
+    # redo: the property decides, with or without light mode
+    remove_arrays()
+    select(src)
+    run(**kw)
+    assert len(clones()) == 11 and all(o.data is src.data for o in clones())
+    remove_arrays()
+    select(src)
+    run(**dict(kw, light_mode=False, count=3))
+    assert len(clones()) == 2 and all(o.data is not src.data for o in clones())
+
+
+def test_light_mode_d_makes_full_copies():
+    reset()
+    src = grid("Heavy", segments=300)          # 90,000 polygons
+    select(src)
+
+    def copied(op, context):
+        op._test_out = {"copied": op._copied_polygons()}
+
+    out = drive_modal([copied, key("D"), key("RET")])
+    assert out["light_mode"] is False
+    assert out["copied"] == 450000, out["copied"]     # the figure the D warning states
+    assert out["props"]["clone_mode"] == "DUPLICATE"
+    assert out["cache_sizes"] == [8], "the preview stays a bounding box"
+    got = clones()
+    assert len(got) == 5 and all(o.data is not src.data for o in got)
+
+
+def test_light_mode_threshold_off():
+    reset()
+    src = grid("Heavy", segments=300)
+    select(src)
+    prefs().radial_array_heavy_polygons = 0
+    try:
+        out = drive_modal([key("RET")])
+    finally:
+        prefs().radial_array_heavy_polygons = 50000
+    assert out["light_mode"] is False
+    assert out["cache_sizes"] == [len(src.data.vertices)]
+    assert all(o.data is not src.data for o in clones())
+
+
 TESTS = [
     test_properties_and_skip_save,
     test_execute_full_circle,
@@ -435,6 +545,10 @@ TESTS = [
     test_remembered_settings_sanitised,
     test_remember_off_resets,
     test_preferences_saved_section,
+    test_box_geometry_faces_outward,
+    test_light_mode_heavy_source,
+    test_light_mode_d_makes_full_copies,
+    test_light_mode_threshold_off,
 ]
 
 

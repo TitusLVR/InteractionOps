@@ -471,6 +471,13 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
                     "locked clones always start fresh",
         default=True,
     )
+    radial_array_heavy_polygons: IntProperty(
+        name="Heavy Source Polygons",
+        description="Sources with more polygons than this start Radial Array in light mode: "
+                    "Duplicate makes linked copies and the preview draws bounding boxes "
+                    "(D still makes full copies). 0 turns light mode off",
+        default=50000, min=0, soft_max=2000000, step=1000,
+    )
 
     # Legacy cage/snap/align color and size props removed.
     # Colors and sizes now live in IOPS_Theme (Role-based) — see prefs/theme.py.
@@ -1806,6 +1813,7 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
                 col.use_property_split = True
                 col.use_property_decorate = False
                 col.prop(self, "radial_array_remember_settings")
+                col.prop(self, "radial_array_heavy_polygons")
 
             # Split Pie
             body = _section(column_main, self, "show_section_pies", "Split Pie Layout", icon="MOD_NORMALEDIT")

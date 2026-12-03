@@ -534,7 +534,8 @@ def load_iops_preferences():
                     case "RADIAL_ARRAY":
                         if isinstance(value, dict):
                             defaults = default_prefs.get("RADIAL_ARRAY", {})
-                            for attr, default_ in (("radial_array_remember_settings", True),):
+                            for attr, default_ in (("radial_array_remember_settings", True),
+                                                   ("radial_array_heavy_polygons", 50000)):
                                 if hasattr(prefs, attr):
                                     setattr(prefs, attr,
                                             safe_get(value, attr, defaults.get(attr, default_)))

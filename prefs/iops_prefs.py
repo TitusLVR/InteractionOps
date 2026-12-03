@@ -287,6 +287,7 @@ def get_iops_prefs():
         },
         "RADIAL_ARRAY": {
             "radial_array_remember_settings": safe("radial_array_remember_settings", True),
+            "radial_array_heavy_polygons": safe("radial_array_heavy_polygons", 50000),
         },
         "MIRROR_ROTATE": {
             "mirror_rotate_method": safe("mirror_rotate_method", "MIRROR"),
