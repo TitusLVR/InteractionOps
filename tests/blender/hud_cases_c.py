@@ -25,11 +25,11 @@ CASES = [
                   "Rotation Step (1 to 5)", "Local Rotation (Arrows)"},
         also=[({"align_mode": "ROTATE"}, "Alignment (R)"), ({"source_mode": "POOL"}, "Source (T)"),
               ({"clone_mode": "INSTANCE"}, "Clone Type (D)"), ({"skip_first": True}, "Start Point (S)"),
-              ({"arc_mode": "180°"}, "End Point (F)"),
+              ({"arc_mode": "180"}, "End Point (F)"),
               ({"local_rot": [0.5, 0.0, 0.0]}, "Rotation Step (1 to 5)"),
               ({"local_rot": [0.5, 0.0, 0.0]}, "Local Rotation (Arrows)")],
         state={
-            "count": 6, "pivot_mode": "ACTIVE_CURSOR", "arc_mode": "360°", "axis_mode": "CZ", "align_mode": "ALIGN",
+            "count": 6, "pivot_mode": "ACTIVE_CURSOR", "arc_mode": "FULL", "axis_mode": "CZ", "align_mode": "ALIGN",
             "source_mode": "GROUP", "clone_mode": "DUPLICATE", "skip_first": False, "end_inclusive": True,
             "local_rot_step": math.radians(90.0), "local_rot": [0.0, 0.0, 0.0], "axis_offset": 0.0,
             "axis_offset_mode": False, "skip_mode": "SHOW", "locked_slots": set(), "match_active": False,

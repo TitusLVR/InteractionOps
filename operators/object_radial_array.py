@@ -1,5 +1,8 @@
 import bpy
 import math
+from bpy.props import (
+    BoolProperty, EnumProperty, FloatProperty, FloatVectorProperty, IntProperty, StringProperty,
+)
 from mathutils import Vector, Matrix
 
 from ..ui.draw import safe_handler_add, safe_handler_remove
@@ -91,12 +94,24 @@ SKIP_CYCLE = (SKIP_SHOW, SKIP_HIDE)
 # Arrow keys nudge per-clone local rotation by the current step.
 LOCAL_ROT_STEP_PRESETS = (1.0, 5.0, 15.0, 45.0, 90.0)
 
-ARC_FULL           = "360°"
-ARC_180            = "180°"
-ARC_90             = "90°"
-ARC_45             = "45°"
-ARC_CURSOR         = "Active→Cursor"
+ARC_FULL           = "FULL"
+ARC_180            = "180"
+ARC_90             = "90"
+ARC_45             = "45"
+ARC_CURSOR         = "CURSOR"
 ARC_CYCLE          = (ARC_FULL, ARC_180, ARC_90, ARC_45, ARC_CURSOR)
+
+ARC_LABELS = {
+    ARC_FULL:   "360°",
+    ARC_180:    "180°",
+    ARC_90:     "90°",
+    ARC_45:     "45°",
+    ARC_CURSOR: "Active→Cursor",
+}
+
+
+def _arc_label(arc_mode):
+    return ARC_LABELS.get(arc_mode, arc_mode)
 
 _ARC_FIXED_SWEEPS = {
     ARC_FULL:   2 * math.pi,
@@ -273,12 +288,12 @@ def _resolve_axis(self, context):
             return (bpy.context.scene.cursor.matrix.to_3x3() @ local).normalized()
         except AttributeError:
             return local
-    if am == AXIS_VIEW:
+    if am == AXIS_VIEW and not getattr(self, "_axis_baked", False):
         rv3d = context.region_data
         if rv3d is None:
             return Vector((0, 0, 1))
         return (rv3d.view_rotation @ Vector((0, 0, -1))).normalized()
-    if am == AXIS_NORMAL:
+    if am in (AXIS_VIEW, AXIS_NORMAL):
         return self._cached_axis_vec.copy() if self._cached_axis_vec.length > 0 else Vector((0,0,1))
     return Vector((0, 0, 1))
 
@@ -729,7 +744,7 @@ def _pool_fill_iter(op, axis_vec):
             step = arc_sweep / (n_slots - 1) if op.end_inclusive else arc_sweep / n_slots
         else:
             step = 0.0
-    rng = random.Random(op._pool_seed)
+    rng = random.Random(op.pool_seed)
     if radius < 1e-6:
         radius = 1.0
     right, fwd = _arc_frame(axis_vec)
@@ -747,7 +762,7 @@ def _pool_fill_iter(op, axis_vec):
         base_mw = _base_anchor(op.align_mode, src_mw, axis_vec, target_pos, arc_center)
         base_mw.translation = target_pos
         new_mw = _aligned_clone_mw(op.align_mode, arc_center, axis_vec,
-                                   base_mw, op._pool_seed, s,
+                                   base_mw, op.pool_seed, s,
                                    local_rot=tuple(op.local_rot))
         delta = new_mw @ src_mw.inverted()
         yield delta, subtree, target_pos
@@ -962,7 +977,7 @@ def _build_ghost_segments(op, context):
         base_mw.translation = slot_pos
         M_anchor_final = _aligned_clone_mw(
             op.align_mode, arc_center, axis_vec, base_mw,
-            op._pool_seed, ci,
+            op.pool_seed, ci,
             local_rot=tuple(op.local_rot))
         # Divide by the RAW (untilted) anchor: the tilt lives in M_anchor_final,
         # and children's matrix_world are untilted, so dividing by the tilted
@@ -1110,6 +1125,31 @@ def _draw_tpick(op, context):
         iops_draw.points([tp["closest"]], role=Role.CLOSEST_POINT, context=context)
 
 
+def _enum_items(ids, labels):
+    return [(i, labels.get(i, i), "") for i in ids]
+
+
+_PIVOT_ITEMS = _enum_items(PIVOT_CYCLE, PIVOT_LABELS)
+_CLONE_ITEMS = _enum_items(CLONE_CYCLE, {CLONE_DUP: "Duplicate", CLONE_INST: "Linked",
+                                         CLONE_REPLACE: "Replace"})
+_ARC_ITEMS = _enum_items(ARC_CYCLE, ARC_LABELS)
+_AXIS_ITEMS = _enum_items(tuple(AXIS_LABELS), AXIS_LABELS)
+_ALIGN_ITEMS = _enum_items(ALIGN_CYCLE, ALIGN_LABELS)
+_SOURCE_ITEMS = _enum_items(SOURCE_CYCLE, {SOURCE_ACTIVE: "Active", SOURCE_HIERARCHY: "Hierarchy",
+                                           SOURCE_GROUP: "Group", SOURCE_POOL: "Pool"})
+_SKIP_ITEMS = _enum_items(SKIP_CYCLE, {SKIP_SHOW: "Show", SKIP_HIDE: "Hide"})
+
+
+def _parse_slots(text):
+    """Slot indices from the comma separated `locked_slots_data` string."""
+    out = set()
+    for part in (text or "").split(","):
+        part = part.strip()
+        if part.isdigit():
+            out.add(int(part))
+    return out
+
+
 class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
     """Radially array selected object hierarchies around a pivot"""
 
@@ -1118,6 +1158,71 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     show_options: more_options_property()
+
+    # --- remembered between runs (Blender's last-used operator properties) ---
+    count: IntProperty(name="Count", default=6, min=2, max=1024)
+    pivot_mode: EnumProperty(name="Pivot", items=_PIVOT_ITEMS, default=PIVOT_ACTIVE_CURSOR)
+    clone_mode: EnumProperty(name="Clone Type", items=_CLONE_ITEMS, default=CLONE_DUP)
+    arc_mode: EnumProperty(name="Arc", items=_ARC_ITEMS, default=ARC_FULL)
+    axis_mode: EnumProperty(name="Axis", items=_AXIS_ITEMS, default=AXIS_CURSOR_Z)
+    align_mode: EnumProperty(name="Alignment", items=_ALIGN_ITEMS, default=ALIGN_ALIGN)
+    source_mode: EnumProperty(name="Source", items=_SOURCE_ITEMS, default=SOURCE_GROUP)
+    skip_mode: EnumProperty(name="Locked Clones", items=_SKIP_ITEMS, default=SKIP_SHOW)
+    skip_first: BoolProperty(name="Start Point", description="Clone the start point too", default=False)
+    end_inclusive: BoolProperty(name="End Point", description="The last clone sits on the arc end",
+                                default=True)
+    local_rot_step: FloatProperty(name="Rotation Step", subtype="ANGLE", default=math.radians(90.0),
+                                  min=0.0, max=math.pi)
+
+    # --- this run only ---
+    local_rot: FloatVectorProperty(name="Local Rotation", subtype="EULER", size=3,
+                                   default=(0.0, 0.0, 0.0), options={"SKIP_SAVE"})
+    use_radius: BoolProperty(name="Custom Radius", default=False, options={"SKIP_SAVE"})
+    radius: FloatProperty(name="Radius", subtype="DISTANCE", default=1.0, min=0.0001,
+                          options={"SKIP_SAVE"})
+    use_arc_apex: BoolProperty(name="Custom Arc Apex", default=False, options={"SKIP_SAVE"})
+    arc_apex: FloatProperty(name="Arc Apex", subtype="DISTANCE", default=0.0, options={"SKIP_SAVE"})
+    axis_offset: FloatProperty(name="Axis Offset", subtype="DISTANCE", default=0.0,
+                               options={"SKIP_SAVE"})
+    pool_seed: IntProperty(name="Seed", default=12345, min=0, options={"SKIP_SAVE"})
+    match_active: BoolProperty(name="Match", default=False, options={"SKIP_SAVE"})
+
+    # --- the confirmed run, for the redo panel (hidden) ---
+    locked_slots_data: StringProperty(default="", options={"HIDDEN", "SKIP_SAVE"})
+    baked_pivot: FloatVectorProperty(size=3, options={"HIDDEN", "SKIP_SAVE"})
+    baked_axis: FloatVectorProperty(size=3, default=(0.0, 0.0, 1.0), options={"HIDDEN", "SKIP_SAVE"})
+    baked_cursor: FloatVectorProperty(size=16, options={"HIDDEN", "SKIP_SAVE"})
+    is_baked: BoolProperty(default=False, options={"HIDDEN", "SKIP_SAVE"})
+
+    # Every property the reset (B) puts back to its default.
+    _TUNABLES = ("count", "pivot_mode", "clone_mode", "arc_mode", "axis_mode", "align_mode",
+                 "source_mode", "skip_mode", "skip_first", "end_inclusive", "local_rot_step",
+                 "local_rot", "use_radius", "radius", "use_arc_apex", "arc_apex", "axis_offset")
+
+    # None while the matching use_ flag is off: the call sites test `is not None`.
+    @property
+    def radius_override(self):
+        return self.radius if self.use_radius else None
+
+    @radius_override.setter
+    def radius_override(self, value):
+        if value is None:
+            self.use_radius = False
+        else:
+            self.radius = value
+            self.use_radius = True
+
+    @property
+    def arc_apex_h_signed(self):
+        return self.arc_apex if self.use_arc_apex else None
+
+    @arc_apex_h_signed.setter
+    def arc_apex_h_signed(self, value):
+        if value is None:
+            self.use_arc_apex = False
+        else:
+            self.arc_apex = value
+            self.use_arc_apex = True
 
     @classmethod
     def poll(cls, context):
@@ -1128,6 +1233,36 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             and context.active_object is not None
         )
 
+    def _reset_live_state(self):
+        """Modal-only state: drags, face pick, hover, locks, Match snapshot."""
+        self.pending_normal_pick = False
+        self._tpick = None                 # C-mode face-pick hover snapshot
+        self.locked_slots = set()          # slot indices excluded at apply
+        self._hover_slot = None            # slot index under the mouse
+        self.radius_drag_active = False
+        self.arc_center_drag_active = False   # ARC_CURSOR: drag the derived center
+        self.axis_offset_mode = False         # E: drag the axis-offset preview point
+        self.axis_offset_drag_active = False
+        self._match_saved = None              # snapshot used to un-apply Match
+        self._cached_axis_vec = Vector((0, 0, 1))
+        self._dirty = True
+
+    def _init_runtime(self, context):
+        """Plain attributes every run needs (invoke and execute alike: the redo
+        panel makes a fresh instance and calls execute without invoke)."""
+        self._reset_live_state()
+        self._history = []                 # Ctrl+Z / Ctrl+Shift+Z state history
+        self._hist_i = 0                   # index of the current state in _history
+        self._axis_baked = False           # View / Normal axis read from baked_axis
+        self.anchor_obj = None             # the active object when source_mode == GROUP
+        self.active_obj = context.active_object  # the arc start sits at this object
+        self.subtree_data = []
+        self.sources = []
+        self._mesh_cache = {}
+        self._ghost_cache = None
+        self.pivot_co = context.scene.cursor.location.copy()
+        self.pivot_obj = None
+
     def invoke(self, context, event):
         sel = list(context.selected_objects)
         active = context.active_object
@@ -1135,41 +1270,10 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             self.report({"WARNING"}, "Select at least one object")
             return {"CANCELLED"}
 
-        # --- mode defaults ---
+        self._init_runtime(context)
         # Default to Active-Cursor: axis from the 3D cursor, but the circle plane
-        # passes through the active object. Q cycles Active-Cursor → Cursor → Active.
-        self.pivot_mode  = PIVOT_ACTIVE_CURSOR
-        self.clone_mode  = CLONE_DUP
-        self.arc_mode    = ARC_FULL
-        self.axis_mode   = AXIS_CURSOR_Z   # default: rotate around the 3D cursor's Z
-        self.align_mode  = ALIGN_ALIGN
-        self.skip_first  = False
-        self.end_inclusive = True
-        self.count = 6
-        self.pending_normal_pick = False
-        self._tpick = None                 # T-mode face-pick hover snapshot
-        self.skip_mode = SKIP_SHOW          # N toggles SHOW / HIDE for locked clones
-        self.locked_slots = set()          # slot indices excluded at apply
-        self._hover_slot = None            # slot index under the mouse in skip mode
-        self._history = []                 # Ctrl+Z/Ctrl+Shift+Z state history
-        self._hist_i = 0                   # index of the current state in _history
-        self._cached_axis_vec = Vector((0, 0, 1))
-        self.local_rot_step = math.radians(90.0)
-        self.local_rot = [0.0, 0.0, 0.0]   # per-clone local-axis rotation (X, Y, Z) radians
-        self.radius_override = None       # None = use natural source distance
-        self.radius_drag_active = False
-        self.arc_center_drag_active = False   # ARC_CURSOR: drag the derived center
-        self.arc_apex_h_signed = None         # ARC_CURSOR: signed apex distance on AB's perpendicular bisector
-        self.axis_offset = 0.0                # signed slide of the whole array along the rotation axis
-        self.axis_offset_mode = False         # E: drag the axis-offset preview point
-        self.axis_offset_drag_active = False
-        self.match_active = False
-        self._match_saved = None          # snapshot used to un-apply Match
-        self.source_mode = SOURCE_GROUP   # U cycles ACTIVE / HIERARCHY / GROUP / POOL
-        self.anchor_obj = None            # the active object when source_mode == GROUP
-        self.active_obj = context.active_object  # always tracked; arc start sits at this object
-        self._pool_seed = 12345
-        self._dirty = True
+        # passes through the active object. Q cycles Active-Cursor > Cursor > Active.
+        self._reset_defaults()
 
         self._resolve_pivot(context)
 
@@ -1194,6 +1298,69 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         context.window_manager.modal_handler_add(self)
         return {"RUNNING_MODAL"}
 
+    def execute(self, context):
+        """Build the array from the properties alone: the redo panel (Adjust
+        Last Operation) and scripts land here."""
+        if context.active_object is None or not context.selected_objects:
+            self.report({"WARNING"}, "Select at least one object")
+            return {"CANCELLED"}
+        self._init_runtime(context)
+        if self.is_baked:
+            # C + LMB may have moved the cursor during the modal; redo's undo
+            # put it back, so restore the cursor the array was built with.
+            v = list(self.baked_cursor)
+            context.scene.cursor.matrix = Matrix([v[0:4], v[4:8], v[8:12], v[12:16]])
+            if self.axis_mode in (AXIS_VIEW, AXIS_NORMAL):
+                self._cached_axis_vec = Vector(self.baked_axis)
+                self._axis_baked = True
+        self.locked_slots = _parse_slots(self.locked_slots_data)
+        self._resolve_pivot(context)
+        self._rebuild_sources(context, geometry=False)
+        if not self.subtree_data:
+            self.report({"WARNING"}, "Select at least one source object")
+            return {"CANCELLED"}
+        if self.match_active:
+            self.match_active = False
+            self._toggle_match(context)
+            if not self.match_active:
+                return {"CANCELLED"}
+        self._apply(context)
+        return {"FINISHED"}
+
+    def _bake(self, context):
+        """Write the modal-only state the redo panel needs into properties."""
+        self.locked_slots_data = ",".join(str(i) for i in sorted(self.locked_slots))
+        self.baked_pivot = self.pivot_co
+        self.baked_axis = _resolve_axis(self, context)
+        m = context.scene.cursor.matrix
+        self.baked_cursor = [m[r][c] for r in range(4) for c in range(4)]
+        self.is_baked = True
+
+    def draw(self, context):
+        layout = self.layout
+        layout.use_property_split = True
+        layout.use_property_decorate = False
+        col = layout.column()
+        col.prop(self, "count")
+        col.prop(self, "arc_mode")
+        col.prop(self, "clone_mode")
+        col.prop(self, "align_mode")
+        col.prop(self, "source_mode")
+        col.prop(self, "skip_first")
+        col.prop(self, "end_inclusive")
+        col.separator()
+        col.prop(self, "use_radius")
+        sub = col.column()
+        sub.active = self.use_radius
+        sub.prop(self, "radius")
+        col.prop(self, "axis_offset")
+        col.prop(self, "local_rot")
+        if self.source_mode == SOURCE_POOL:
+            col.prop(self, "pool_seed")
+        col.separator()
+        col.prop(self, "pivot_mode")
+        col.prop(self, "axis_mode")
+
     def _local_rot_used(self):
         return any(abs(a) > 1e-9 for a in self.local_rot)
 
@@ -1206,7 +1373,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         # and with Tab off while their option is in use. Every key works either way.
         hud.add_param(HUDParam("Count (Ctrl + Wheel)", lambda: self.count, "int"))
         hud.add_param(HUDParam("Pivot (Q)", lambda: _pivot_label(self.pivot_mode), "str"))
-        hud.add_param(HUDParam("Arc (W)", lambda: self.arc_mode, "str"))
+        hud.add_param(HUDParam("Arc (W)", lambda: _arc_label(self.arc_mode), "str"))
         hud.add_param(HUDParam("Axis (X / Y / Z)", lambda: _axis_label(self.axis_mode), "str"))
         hud.add_param(HUDParam("Axis Offset (E)", lambda: self.axis_offset, "float", fmt="{:.3f}",
                                visible_getter=lambda: self.axis_offset_mode or abs(self.axis_offset) > 1e-6))
@@ -1356,6 +1523,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         # --- reset everything to defaults ---
         if event.type == "B" and event.value == "PRESS":
             self._reset_defaults()
+            self._resolve_pivot(context)
+            self._rebuild_sources(context)
             self.report({"INFO"}, "Radial Array reset to defaults")
             return {"RUNNING_MODAL"}
 
@@ -1376,7 +1545,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         if event.type == "G" and event.value == "PRESS":
             if self.source_mode == SOURCE_POOL:
                 import time
-                self._pool_seed = int(time.time() * 1000) & 0xFFFFFF
+                self.pool_seed = int(time.time() * 1000) & 0xFFFFFF
                 self._dirty = True
                 self.report({"INFO"}, "Pool seed re-rolled")
             return {"RUNNING_MODAL"}
@@ -1715,6 +1884,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             return {"RUNNING_MODAL"}
 
         if event.type in {"RET", "NUMPAD_ENTER", "SPACE"} and event.value == "PRESS":
+            self._bake(context)
             self._apply(context)
             self._cleanup()
             return {"FINISHED"}
@@ -1786,7 +1956,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
     _UNDO_KEYS = ("count", "pivot_mode", "clone_mode", "arc_mode", "axis_mode",
                   "align_mode", "skip_first", "end_inclusive", "local_rot_step",
                   "radius_override", "arc_apex_h_signed", "axis_offset",
-                  "axis_offset_mode", "source_mode", "skip_mode", "_pool_seed")
+                  "axis_offset_mode", "source_mode", "skip_mode", "pool_seed")
     _UNDO_MAX = 64
 
     def _snapshot(self):
@@ -1887,7 +2057,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 best_d, best_ci = d, ci
         return best_ci if best_d <= 40.0 else None
 
-    def _rebuild_sources(self, context):
+    def _rebuild_sources(self, context, geometry=True):
         """Resolve source roots + subtree snapshots according to current source_mode.
         Updates self.subtree_data, self.sources, self.anchor_obj. Also pre-builds
         a per-mesh geometry cache (verts_local + edge/tri indices) so the modal
@@ -1898,7 +2068,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self.sources = roots
         self.anchor_obj = anchor
         cache = {}
-        for sub in self.subtree_data:
+        for sub in (self.subtree_data if geometry else ()):
             for child_obj, _rel in sub:
                 if child_obj.type == "MESH" and child_obj.data is not None and child_obj not in cache:
                     try:
@@ -1994,7 +2164,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 base_mw = _aim_radial(original_root_mw, axis_vec, slot_pos, arc_center)
             base_mw.translation = slot_pos
             final_mw = _aligned_clone_mw(self.align_mode, arc_center, axis_vec,
-                                         base_mw, self._pool_seed, best_i,
+                                         base_mw, self.pool_seed, best_i,
                                          local_rot=tuple(self.local_rot))
             delta = final_mw @ original_root_mw.inverted()
             for child_obj, _rel in sub:
@@ -2009,34 +2179,18 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         return snapped
 
     def _reset_defaults(self):
-        """Restore all parameters to factory defaults. Sources & pivot stay."""
-        self.pivot_mode  = PIVOT_ACTIVE_CURSOR
-        self.clone_mode  = CLONE_DUP
-        self.arc_mode    = ARC_FULL
-        self.axis_mode   = AXIS_CURSOR_Z   # default: rotate around the 3D cursor's Z
-        self.align_mode  = ALIGN_ALIGN
-        self.local_rot_step = math.radians(90.0)
-        self.local_rot = [0.0, 0.0, 0.0]
-        self.skip_first  = False
-        self.end_inclusive = True
-        self.count = 6
-        self.pending_normal_pick = False
-        self._tpick = None
-        self.skip_mode = SKIP_SHOW
-        self.locked_slots = set()
-        self._hover_slot = None
-        self.radius_override = None
-        self.radius_drag_active = False
-        self.arc_center_drag_active = False
-        self.arc_apex_h_signed = None
-        self.axis_offset = 0.0
-        self.axis_offset_mode = False
-        self.axis_offset_drag_active = False
+        """Put every tunable property back to its default and clear the live
+        modal state. Sources stay; callers re-resolve the pivot and sources."""
+        if self.match_active and self._match_saved is not None:
+            for obj, mw in self._match_saved.items():
+                try:
+                    obj.matrix_world = mw
+                except ReferenceError:
+                    pass
         self.match_active = False
-        self._match_saved = None
-        self.source_mode = SOURCE_GROUP
-        self._cached_axis_vec = Vector((0, 0, 1))
-        self._dirty = True
+        for name in self._TUNABLES:
+            self.properties.property_unset(name)
+        self._reset_live_state()
 
     def _cleanup(self):
         if getattr(self, "_handle", None) is not None:
@@ -2051,8 +2205,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         # were moved in place — no clones to create. Just commit (the matrices
         # are already on the scene; we drop the undo snapshot so they stay).
         if self.match_active:
+            # match_active stays on: the redo panel re-runs Match from it.
             self._match_saved = None
-            self.match_active = False
             return
         axis_vec = _resolve_axis(self, context)
         ang_total, step, n_clones = _compute_arc(self, axis_vec)
@@ -2150,7 +2304,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 base0 = anchor_actual.copy()
                 base0.translation = M_slot0.translation
                 M_final0 = _aligned_clone_mw(self.align_mode, replace_center, axis_vec,
-                                             base0, self._pool_seed, 0,
+                                             base0, self.pool_seed, 0,
                                              local_rot=tuple(self.local_rot))
                 # Divide by the RAW (untilted) anchor — the tilt is carried by
                 # M_final0; dividing by the tilted anchor would cancel it.
@@ -2166,7 +2320,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                     base_i = (R_step @ anchor_actual.to_3x3()).to_4x4()
                     base_i.translation = M_anchor.translation
                     M_final = _aligned_clone_mw(self.align_mode, replace_center, axis_vec,
-                                                base_i, self._pool_seed, ci,
+                                                base_i, self.pool_seed, ci,
                                                 local_rot=tuple(self.local_rot))
                     delta_i = M_final @ anchor_base_raw.inverted()
                     for subtree in subtrees:
@@ -2207,7 +2361,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 base_mw.translation = slot_pos
                 M_final = _aligned_clone_mw(
                     self.align_mode, arc_center, axis_vec, base_mw,
-                    self._pool_seed, ci,
+                    self.pool_seed, ci,
                     local_rot=tuple(self.local_rot))
                 # Divide by the RAW (untilted) anchor — the tilt is carried by
                 # M_final; dividing by the tilted anchor would cancel it and the
