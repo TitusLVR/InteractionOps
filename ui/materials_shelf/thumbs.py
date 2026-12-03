@@ -19,6 +19,7 @@ import numpy as np
 from bpy.app.handlers import persistent
 
 from ...operators.materials import common
+from . import layered
 
 MAX_NEW_PER_DRAW = 6
 REQUEST_COOLDOWN = 5.0  # seconds before a preview is asked for again
@@ -72,6 +73,9 @@ def texture(mat):
         _PENDING.add(key)
         return None
     w, h, px = data
+    if layered.needs_stripes(key, mat, px):
+        layered.enqueue(key)    # flat ball from Blender: stripes come first
+        return None
     import gpu
     buf = gpu.types.Buffer("FLOAT", w * h * 4, px)
     tex = gpu.types.GPUTexture((w, h), format="RGBA16F", data=buf)
@@ -103,7 +107,9 @@ def _tick():
     #    preview job runs: asset_generate_preview() stops the running jobs
     #    and waits for them, and a Cycles preview thread that needs the
     #    Python lock at that moment never ends (Blender freezes for good)
-    if _PENDING and not _preview_job_running():
+    if layered.busy() and not _preview_job_running():
+        layered.step(_ui_override())
+    elif _PENDING and not _preview_job_running():
         override = _ui_override()
         for key in sorted(_PENDING):
             if now - _REQUESTED.get(key, -10.0) < REQUEST_COOLDOWN:
@@ -149,6 +155,7 @@ def regenerate(keys):
 
 
 def free_all():
+    layered.free_all()
     _TEX.clear()
     _SEEN.clear()
     _PENDING.clear()
