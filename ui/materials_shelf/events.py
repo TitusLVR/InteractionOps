@@ -344,8 +344,8 @@ class IOPS_OT_material_shelf_event(bpy.types.Operator):
             state.set_active(mat, context)
         else:
             bpy.ops.iops.material_assign(material=name, library=lib,
-                                         mode="FACES" if event.alt
-                                         else "OBJECT")
+                                         mode=common.click_mode(context,
+                                                                event.alt))
         tag_redraw_all()
 
     def _tool(self, context, event, name):

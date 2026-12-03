@@ -264,7 +264,8 @@ _MODE_ITEMS = (
 
 class IOPS_OT_MaterialAssign(bpy.types.Operator):
     """Click: assign to the selected objects (whole object).
-Alt+click: assign to the selected faces.
+Alt+click: assign to the selected faces (in Edit Mode the two can be
+swapped in the add-on Preferences).
 Ctrl+click: only make it the panel's active material"""
 
     bl_idname = "iops.material_assign"
@@ -288,8 +289,7 @@ Ctrl+click: only make it the panel's active material"""
                 common.tag_redraw(context)
             # UI-only change: no undo step
             return {"CANCELLED"}
-        if event.alt:
-            self.mode = "FACES"
+        self.mode = common.click_mode(context, event.alt)
         return self.execute(context)
 
     def execute(self, context):

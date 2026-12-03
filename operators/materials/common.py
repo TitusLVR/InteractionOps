@@ -73,6 +73,15 @@ def in_edit_mode(context):
     return context.mode.startswith("EDIT")
 
 
+def click_mode(context, alt):
+    """Assign mode of a material click: "OBJECT" (whole object) or "FACES"
+    (selected faces). In Edit Mode the Preferences choose which of the click
+    and Alt+click gives faces; elsewhere Alt+click gives faces."""
+    if in_edit_mode(context) and             addon_prefs(context).materials_edit_click == "FACES":
+        return "OBJECT" if alt else "FACES"
+    return "FACES" if alt else "OBJECT"
+
+
 def view_layer_objects(context):
     # an unsynced view layer yields None for objects removed a moment ago
     return [o for o in context.view_layer.objects if o is not None]

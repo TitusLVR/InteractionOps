@@ -133,8 +133,8 @@ Library assets are imported first (Append (Reuse) or Link, see Preferences)"""
                 not self.properties.is_property_set("only_active"):
             if event.ctrl:
                 self.only_active = True
-            elif event.alt:
-                self.mode = "FACES"
+            else:
+                self.mode = common.click_mode(context, event.alt)
         return self.execute(context)
 
     def execute(self, context):

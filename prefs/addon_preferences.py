@@ -1182,6 +1182,20 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
         default="CENTER",
         update=_materials_redraw_update,
     )
+    materials_edit_click: EnumProperty(
+        name="Click in Edit Mode",
+        description="What a click on a material assigns in Edit Mode; "
+                    "Alt+click does the other one",
+        items=(
+            ("OBJECT", "Whole Object (Alt: Selected Faces)",
+             "A click gives the material to the whole object, Alt+click "
+             "only to the selected faces"),
+            ("FACES", "Selected Faces (Alt: Whole Object)",
+             "A click gives the material to the selected faces, Alt+click "
+             "to the whole object"),
+        ),
+        default="OBJECT",
+    )
     materials_highlight_hover: BoolProperty(
         name="Highlight On Hover",
         description="While the mouse is over a material in the iOps "
@@ -1718,6 +1732,7 @@ class IOPS_AddonPreferences(bpy.types.AddonPreferences):
                 row.operator("iops.materials_library_add", text="",
                              icon="FILE_FOLDER")
                 col.prop(self, "materials_import_method")
+                col.prop(self, "materials_edit_click")
                 col.separator()
                 col.prop(self, "materials_default_view")
                 col.prop(self, "materials_popup_width")
