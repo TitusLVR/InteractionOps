@@ -18,14 +18,16 @@ come from the panel's panel_rows() and shared state, so panel and shelf
 never diverge.
 """
 import bpy
+from bpy.app.handlers import persistent
 
 from ...operators.materials import common
 from ...utils import materials_shelf_core as core
 
 # session state, not saved: shelf visibility (one switch for every 3D
-# View), scroll per area, hover and drag
+# View; hidden at start-up and in every file opened or created), scroll
+# per area, hover and drag
 STATE = {
-    "visible": True,
+    "visible": False,
     "scroll": {},        # area pointer -> scroll px
     "hover": None,       # (area pointer, cell index, hit kind)
     "hover_key": None,   # material key of the hovered cell
@@ -145,8 +147,17 @@ def toggle_visible(context):
     return STATE["visible"]
 
 
+@persistent
+def _on_load(*_args):
+    """Every file opened or created starts with the shelf hidden."""
+    STATE.update(visible=False, scroll={}, hover=None, hover_key=None,
+                 drag=None)
+
+
 def register():
     from . import draw, events, highlight, thumbs
+    if _on_load not in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.append(_on_load)
     draw.register()
     highlight.register()
     thumbs.register()
@@ -159,7 +170,9 @@ def unregister():
     thumbs.unregister()
     highlight.unregister()
     draw.unregister()
-    STATE.update(scroll={}, hover=None, hover_key=None, drag=None)
+    if _on_load in bpy.app.handlers.load_post:
+        bpy.app.handlers.load_post.remove(_on_load)
+    STATE.update(visible=False, scroll={}, hover=None, hover_key=None, drag=None)
 
 
 def classes():

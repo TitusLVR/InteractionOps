@@ -24,7 +24,6 @@ def shelf_mode(context=None):
 class IOPS_AST_materials(bpy.types.AssetShelf):
     bl_space_type = "VIEW_3D"
     bl_idname = "IOPS_AST_materials"
-    bl_options = {"DEFAULT_VISIBLE"}
     bl_activate_operator = "IOPS_OT_material_assign_asset"
     # thumbnail-size pref (UI units) x 20 px; re-applied on pref change by
     # apply_preview_size(), the class value only seeds new shelves

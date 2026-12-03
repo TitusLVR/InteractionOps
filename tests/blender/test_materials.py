@@ -1549,6 +1549,25 @@ def test_item_mark_and_clear_asset_target():
     assert other.asset_data is not None
     state.set_menu_target(None)
 
+
+def test_shelf_hidden_by_default():
+    """The iOps shelf starts hidden and every file opened or created
+    hides it again; the library shelf is not default-visible either."""
+    from InteractionOps.ui import materials_shelf as ms
+    from InteractionOps.ui.iops_materials_shelf import IOPS_AST_materials
+    assert "DEFAULT_VISIBLE" not in getattr(IOPS_AST_materials,
+                                            "bl_options", set())
+    assert ms._on_load in bpy.app.handlers.load_post
+    ms.STATE["visible"] = True
+    bpy.ops.wm.read_homefile(app_template="")
+    assert ms.STATE["visible"] is False
+    ms.STATE["visible"] = True
+    path = os.path.join(tempfile.mkdtemp(prefix="iops_shelf_"), "f.blend")
+    bpy.ops.wm.save_as_mainfile(filepath=path)
+    bpy.ops.wm.open_mainfile(filepath=path)
+    assert ms.STATE["visible"] is False
+
+
 TESTS = [
     test_prefs_json_roundtrip,
     test_ui_mode_polls,
@@ -1622,6 +1641,7 @@ TESTS = [
     test_item_replace_linked_source,
     test_item_mark_and_clear_asset_target,
     test_shelf_unregister_is_clean,
+    test_shelf_hidden_by_default,
 ]
 
 
