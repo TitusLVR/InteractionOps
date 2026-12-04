@@ -21,7 +21,11 @@ sharp crease edges (two faces at a cube corner) is split into near-planar
 patches that are unfolded about the straight crease lines into one 2D plane
 (``_unfold_patches``); new points lift back through the frame of the patch
 they fall in, and every new polygon is cut along the unfolded creases so the
-ridge edge is kept.
+ridge edge is kept. A region that wraps a corner or closes into a ring (three
+faces at a cube corner, the sides of a box) is first cut open along some
+creases: each cut edge appears twice in the unfolded outline as a frozen
+(weight 0) seam, the fronts slide along it, and the two images of every point
+on it share one vert again (``_SeamWelder``).
 
 UV Stripe (``uv_stripe_bridge``) can unwrap the walls of each boundary loop
 (the new ring for an outset) as one straight, even UV strip.
@@ -32,7 +36,7 @@ from dataclasses import dataclass, field
 
 import bpy
 import bmesh
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 from mathutils.geometry import tessellate_polygon
 from bpy.props import FloatProperty, BoolProperty, EnumProperty
@@ -91,7 +95,9 @@ class Region:
     __slots__ = ("faces", "loops3d", "plane_origin", "basis", "weights",
                  "loops2d", "edge_orig_verts", "edge_orig_faces", "bvh",
                  "patches", "face_patch", "vert_2d", "hinges", "hinge_of_edge",
-                 "hinge_tol", "bvh2d", "bvh2d_faces")
+                 "hinge_tol", "bvh2d", "bvh2d_faces", "corner_2d", "edge_2d",
+                 "seams", "seam_edges", "pinned", "stripe_groups", "seam_lead",
+                 "seam_ends")
 
     def __init__(self, faces):
         self.faces = list(faces)
@@ -120,6 +126,27 @@ class Region:
         self.hinge_tol = MIN_EDGE_2D
         self.bvh2d = None          # the unfolded faces at z = 0
         self.bvh2d_faces = []      # bvh2d polygon index -> region BMFace
+        # Every region vert's image per patch it belongs to, (patch, BMVert) -> 2D.
+        # A vert on a cut crease (a seam) has one image per side; ``vert_2d``
+        # keeps the first one.
+        self.corner_2d = {}
+        self.edge_2d = []          # core edge id -> (2D of its start, 2D of its end)
+        # A region that wraps a corner or closes into a ring is cut open along
+        # some creases (``_unfold_patches``): every cut edge shows up twice in
+        # the unfolded outline, once per side, as a frozen (weight 0) edge.
+        # ``seams`` holds one (P0, P1, own patch, mate patch, cut id) per image,
+        # P0 always the image of the cut edge's verts[0] so the distance from
+        # P0 names the same 3D point on both images. ``seam_edges`` are their
+        # core edge ids, ``pinned`` the outline verts inside the 3D boundary
+        # (a cut crease's inner end) with the patches around them,
+        # ``stripe_groups`` the core edge ids of each true 3D boundary loop and
+        # ``seam_lead`` the side whose seam vert wins a stitch, per cut id.
+        self.seams = []
+        self.seam_edges = set()
+        self.pinned = []
+        self.stripe_groups = []
+        self.seam_lead = {}
+        self.seam_ends = {}        # cut id -> (verts[0], verts[1]) of the cut edge
 
 
 class _Patch:
@@ -399,7 +426,7 @@ def _find_patches(faces):
     return patches, face_patch, creases
 
 
-def _unfold_patches(faces, patches, face_patch, creases, loops3d):
+def _unfold_patches(faces, patches, face_patch, creases, loops3d, allow_cuts=False):
     """Lay the patches of a bent region flat about their straight crease lines.
 
     The patch graph (patches joined by their shared creases) must be a tree;
@@ -407,9 +434,14 @@ def _unfold_patches(faces, patches, face_patch, creases, loops3d):
     and both its faces must wind consistently across it. The largest patch
     keeps the fitted plane and basis of a planar region; every other patch
     is rotated about its hinge into its parent's plane. Returns
-    ``(frames, vert_2d, hinges)`` before the winding flip: ``frames`` is a
-    list of ``_Patch`` parallel to ``patches``, ``vert_2d`` maps every region
-    vert to 2D and ``hinges`` holds ``(BMVert p0, BMVert p1, parent, child)``.
+    ``(frames, vert_2d, hinges, cuts)`` before the winding flip: ``frames`` is
+    a list of ``_Patch`` parallel to ``patches``, ``vert_2d`` maps every region
+    vert to 2D, ``hinges`` holds ``(BMVert p0, BMVert p1, parent, child)`` and
+    ``cuts`` the crease edges cut open as ``(edge, face_a, face_b)``.
+
+    ``allow_cuts`` lets a graph with cycles (a corner, a ring) through: it is
+    cut down to a spanning tree (``_spanning_pairs``) and the creases of the
+    cut pairs are returned in ``cuts``; without it ``cuts`` is always empty.
     Raises ``_UnfoldError`` when the bend cannot be laid flat that way and
     RegionError when a patch folds over its own plane.
     """
@@ -417,10 +449,11 @@ def _unfold_patches(faces, patches, face_patch, creases, loops3d):
     for e, fa, fb, _ang in creases:
         pa, pb = face_patch[fa], face_patch[fb]
         pairs.setdefault((min(pa, pb), max(pa, pb)), []).append((e, fa, fb))
-    if len(pairs) != len(patches) - 1:
+    if not allow_cuts and len(pairs) != len(patches) - 1:
         raise _UnfoldError("cyclic patch graph")
 
     lines = {}
+    bent_lines = set()   # pairs whose crease is not one straight line
     for key, items in pairs.items():
         verts = []
         for e, fa, fb in items:
@@ -444,8 +477,17 @@ def _unfold_patches(faces, patches, face_patch, creases, loops3d):
         for vt in verts:
             r = vt.co - p0.co
             if (r - d * r.dot(d)).length > 1e-4 * length:
-                raise _UnfoldError("hinge not straight")
+                if not allow_cuts:
+                    raise _UnfoldError("hinge not straight")
+                bent_lines.add(key)
+                break
         lines[key] = (p0, p1, d)
+
+    cuts = []
+    if allow_cuts:
+        kept = _spanning_pairs(pairs, lines, bent_lines, len(patches), loops3d)
+        cuts = [item for key in sorted(pairs) if key not in kept for item in pairs[key]]
+        pairs = {key: pairs[key] for key in kept}
 
     adj = {}
     for a, b in pairs:
@@ -499,21 +541,127 @@ def _unfold_patches(faces, patches, face_patch, creases, loops3d):
             for vt in f.verts:
                 if vt not in vert_2d:
                     vert_2d[vt] = fr.project(vt.co)
-    return frames, vert_2d, hinges
+    return frames, vert_2d, hinges, cuts
+
+
+def _spanning_pairs(pairs, lines, bent_lines, n_patches, loops3d):
+    """The patch pairs kept as hinges when a cyclic patch graph is cut open.
+
+    Kruskal over the pairs: a pair whose crease is not straight cannot be a
+    hinge and is always cut; of the rest, the creases that stay clear of the
+    region's 3D boundary are kept first, then the longer ones. A crease cut
+    where it ends on the boundary leaves a seam that mirrors the two sides
+    there (5 faces of a box keep the lid edges and cut the 4 vertical ones).
+    Raises ``_UnfoldError`` when the kept pairs do not join every patch.
+    """
+    boundary = {vt for loop in loops3d for vt in loop}
+
+    def rank(key):
+        touches = any(vt in boundary for e, _fa, _fb in pairs[key] for vt in e.verts)
+        p0, p1, _d = lines[key]
+        return (touches, -(p1.co - p0.co).length, key)
+
+    parent = list(range(n_patches))
+
+    def find(i):
+        while parent[i] != i:
+            parent[i] = parent[parent[i]]
+            i = parent[i]
+        return i
+
+    kept = set()
+    for key in sorted((k for k in pairs if k not in bent_lines), key=rank):
+        ra, rb = find(key[0]), find(key[1])
+        if ra != rb:
+            parent[ra] = rb
+            kept.add(key)
+    if len(kept) != n_patches - 1:
+        raise _UnfoldError("disconnected patch graph")
+    return kept
+
+
+def _outline_loops(faces, face_patch, corner_2d, cut_edges):
+    """Boundary loops of a region cut open along ``cut_edges``, in 2D.
+
+    The outline is made of the region's boundary edges and both sides of
+    every cut edge, each taken in its own face's patch image and chained by
+    the 2D position of the images (a vert on a seam has one per side). The
+    face loops keep the region on the left, as in ``_boundary_loops``.
+
+    Returns ``(loops, pts, borders, owners, cuts)`` parallel per vertex: the
+    BMVerts (a seam vert repeats, once per image), their 2D images, the open
+    mesh border flag and the owner face of the outgoing edge, and the cut id
+    of the outgoing edge (None for a boundary edge). Raises RegionError when
+    two images start an outline edge at the same point (the unfold laps over
+    itself) or the outline does not close.
+    """
+    fset = set(faces)
+    nxt = {}
+
+    def key(p):
+        return (round(p[0], WELD_DIGITS), round(p[1], WELD_DIGITS))
+
+    for f in faces:
+        pid = face_patch[f]
+        for lp in f.loops:
+            e = lp.edge
+            cut = cut_edges.get(e)
+            if cut is None and sum(1 for lf in e.link_faces if lf in fset) != 1:
+                continue
+            a, b = lp.vert, lp.link_loop_next.vert
+            pa, pb = corner_2d[(pid, a)], corner_2d[(pid, b)]
+            ka = key(pa)
+            if ka in nxt:
+                raise RegionError("unfolds over itself")
+            nxt[ka] = (key(pb), a, pa, cut is None and len(e.link_faces) == 1, f, cut)
+
+    loops, pts, borders, owners, cuts = [], [], [], [], []
+    while nxt:
+        start = next(iter(nxt))
+        lv, lp2, lb, lo, lc = [], [], [], [], []
+        cur = start
+        while True:
+            if cur not in nxt:
+                raise RegionError("open/non-manifold boundary")
+            kb, vt, p, border, owner, cut = nxt.pop(cur)
+            lv.append(vt)
+            lp2.append(p)
+            lb.append(border)
+            lo.append(owner)
+            lc.append(cut)
+            cur = kb
+            if cur == start:
+                break
+        if len(lv) < 3:
+            raise RegionError("boundary loop shorter than 3 verts")
+        loops.append(lv)
+        pts.append(lp2)
+        borders.append(lb)
+        owners.append(lo)
+        cuts.append(lc)
+    if not loops:
+        raise RegionError("no boundary edges")
+    return loops, pts, borders, owners, cuts
 
 
 def _build_bvh2d(region):
-    """The unfolded region faces at z = 0, for 2D -> patch lookups."""
+    """The unfolded region faces at z = 0, for 2D -> patch lookups.
+
+    A cut-open region gives a seam vert one image per side, so its faces are
+    indexed by (patch, vert) there."""
     verts, polys, owners = [], [], []
     index = {}
+    cut = bool(region.seams)
     for f in region.faces:
         poly = []
+        pid = region.face_patch[f] if cut else None
         for vt in f.verts:
-            i = index.get(vt)
+            k = (pid, vt) if cut else vt
+            i = index.get(k)
             if i is None:
                 i = len(verts)
-                index[vt] = i
-                p = region.vert_2d[vt]
+                index[k] = i
+                p = region.corner_2d[k] if cut else region.vert_2d[vt]
                 verts.append(Vector((p[0], p[1], 0.0)))
             poly.append(i)
         if len(poly) >= 3:
@@ -532,11 +680,23 @@ def _build_region(faces):
         try:
             unfold = _unfold_patches(faces, patches, face_patch, creases, loops3d)
         except _UnfoldError:
-            if max(c[3] for c in creases) >= HARD_CREASE:
-                raise RegionError("bends around a corner; inset the sides separately")
-            unfold = None   # gentle enough for the one fitted plane, as before
+            if max(c[3] for c in creases) < HARD_CREASE:
+                unfold = None   # gentle enough for the one fitted plane, as before
+            else:
+                # A corner or a ring: cut the patch graph open along some
+                # creases and unfold the rest (``_build_cut_region``).
+                try:
+                    unfold = _unfold_patches(faces, patches, face_patch, creases,
+                                             loops3d, allow_cuts=True)
+                except _UnfoldError:
+                    raise RegionError("bends around a corner; inset the sides separately")
 
-    if unfold is None:
+    # Per boundary loop, per vertex: (BMVert, 2D, weight, owner face, cut id).
+    src_loops = None
+    if unfold is not None and unfold[3]:
+        src_loops = _build_cut_region(region, faces, loops3d, patches, face_patch,
+                                      creases, unfold)
+    elif unfold is None:
         origin, normal = _fit_plane(faces)
         # Checked against the *fitted* normal, before the winding flip below:
         # that is the axis the loops are projected along, and it is the one the
@@ -565,7 +725,7 @@ def _build_region(faces):
                 if vt not in region.vert_2d:
                     region.vert_2d[vt] = project(vt)
     else:
-        frames, vert_2d, hinge_verts = unfold
+        frames, vert_2d, hinge_verts, _cuts = unfold
         # Same winding rule as the planar path, over the unfolded outline:
         # mirroring the 2D plane flips every patch frame (and its normal).
         areas = [_signed_area([vert_2d[vt] for vt in loop]) for loop in loops3d]
@@ -589,17 +749,20 @@ def _build_region(faces):
             for e, fa, fb, _ang in creases:
                 if {face_patch[fa], face_patch[fb]} == {pa, pb}:
                     region.hinge_of_edge[frozenset(e.verts)] = h
+        region.corner_2d = {(face_patch[f], vt): vert_2d[vt] for f in faces for vt in f.verts}
 
-    def project(vt):
-        return region.vert_2d[vt]
+    if src_loops is None:
+        src_loops = [
+            [(vt, region.vert_2d[vt], 1.0 if not is_border else None, src, None)   # None: resolved by caller flag
+             for vt, is_border, src in zip(loop, flags, srcs)]
+            for loop, flags, srcs in zip(loops3d, borders, owners)]
 
     # Pre-filter the 3D loops exactly the way core.sanitize_loops filters the
     # 2D ones, so core edge id j maps 1:1 onto (loop3d[j], loop3d[j+1]).
-    for loop, flags, srcs in zip(loops3d, borders, owners):
-        pts2d, verts, ws, fs = [], [], [], []
-        for vt, is_border, src in zip(loop, flags, srcs):
-            p = project(vt)
-            w = 1.0 if not is_border else None   # resolved by caller flag
+    edge_cut = []   # core edge id -> cut id of a seam edge, else None
+    for items in src_loops:
+        pts2d, verts, ws, fs, cs = [], [], [], [], []
+        for vt, p, w, src, cut in items:
             if pts2d and _dist2d(p, pts2d[-1]) < MIN_EDGE_2D:
                 # This vert is merged into the previous kept one; the edge
                 # that physically survives is *this* vert's outgoing edge,
@@ -608,33 +771,200 @@ def _build_region(faces):
                 if ws:
                     ws[-1] = w
                     fs[-1] = src
+                    cs[-1] = cut
                 continue
             pts2d.append(p)
             verts.append(vt)
             ws.append(w)
             fs.append(src)
+            cs.append(cut)
         if len(pts2d) > 1 and _dist2d(pts2d[0], pts2d[-1]) < MIN_EDGE_2D:
             pts2d.pop()
             verts.pop()
             ws.pop()
             fs.pop()
+            cs.pop()
         if len(pts2d) < 3:
             raise RegionError("degenerate boundary loop")
         region.loops2d.append(pts2d)
         region.loops3d.append(verts)
         region.weights.append(ws)
         for i, vt in enumerate(verts):
-            region.edge_orig_verts.append((vt, verts[(i + 1) % len(verts)]))
+            k = (i + 1) % len(verts)
+            region.edge_orig_verts.append((vt, verts[k]))
             region.edge_orig_faces.append(fs[i])
+            region.edge_2d.append((pts2d[i], pts2d[k]))
+            edge_cut.append(cs[i])
 
     _check_loops_simple(region.loops2d)
     region.bvh = _build_bvh(faces)
+    if any(c is not None for c in edge_cut):
+        _finish_cut_region(region, loops3d, unfold[3], edge_cut)
     if region.hinges:
         lo = [min(p[i] for loop in region.loops2d for p in loop) for i in (0, 1)]
         hi = [max(p[i] for loop in region.loops2d for p in loop) for i in (0, 1)]
         region.hinge_tol = max(MIN_EDGE_2D, 1e-5 * _dist2d(lo, hi))
         _build_bvh2d(region)
     return region
+
+
+def _build_cut_region(region, faces, loops3d, patches, face_patch, creases, unfold):
+    """Frames, images and outline of a region unfolded with cut creases.
+
+    Every vert gets one image per patch it belongs to (``corner_2d``); images
+    of one vert within a hair of each other are made bit-identical, so the
+    outline chains and the welds key on them exactly. The outline
+    (``_outline_loops``) runs along the boundary and both sides of every cut
+    edge; its largest loop decides the winding flip as in the tree path.
+    Fills the region's frames, images and hinges and returns the outline as
+    ``_build_region``'s per-vertex source loops, a seam edge frozen at the
+    literal weight 0.0 (``resolve_weights`` only resolves the None ones).
+    """
+    frames, _vert_2d, hinge_verts, cuts = unfold
+    root_id = hinge_verts[0][2] if hinge_verts else 0
+    order = [root_id] + [h[3] for h in hinge_verts]
+    raw = []
+    for pid in order:
+        fr = frames[pid]
+        for f in patches[pid]:
+            for vt in f.verts:
+                raw.append((pid, vt, fr.project(vt.co)))
+    lo = [min(p[i] for _pid, _vt, p in raw) for i in (0, 1)]
+    hi = [max(p[i] for _pid, _vt, p in raw) for i in (0, 1)]
+    tol = max(1e-12, 1e-7 * _dist2d(lo, hi))
+    reps, corner_2d = {}, {}
+    for pid, vt, p in raw:
+        if (pid, vt) in corner_2d:
+            continue
+        same = reps.setdefault(vt, [])
+        for q in same:
+            if _dist2d(p, q) <= tol:
+                p = q
+                break
+        else:
+            same.append(p)
+        corner_2d[(pid, vt)] = p
+
+    cut_edges = {e: k for k, (e, _fa, _fb) in enumerate(cuts)}
+    loops, pts, borders, owners, cut_ids = _outline_loops(faces, face_patch, corner_2d, cut_edges)
+    areas = [_signed_area(p) for p in pts]
+    outer = max(range(len(areas)), key=lambda i: abs(areas[i]))
+    if areas[outer] < 0.0:
+        for fr in frames:
+            fr.mirror()
+        corner_2d = {k: (p[0], -p[1]) for k, p in corner_2d.items()}
+        pts = [[(p[0], -p[1]) for p in loop] for loop in pts]
+    vert_2d = {}
+    for pid in order:
+        for f in patches[pid]:
+            for vt in f.verts:
+                vert_2d.setdefault(vt, corner_2d[(pid, vt)])
+
+    root = frames[root_id]
+    u, v, n = root.e1, root.e2, root.normal
+    if root.Y2[1] < 0.0:
+        v = -v
+    region.plane_origin = root.o3
+    region.basis = (u, v, n)
+    region.patches = frames
+    region.face_patch = face_patch
+    region.vert_2d = vert_2d
+    region.corner_2d = corner_2d
+    cut_set = set(cut_edges)
+    for p0, p1, pa, pb in hinge_verts:
+        h = len(region.hinges)
+        region.hinges.append((corner_2d[(pa, p0)], corner_2d[(pa, p1)], pa, pb))
+        for e, fa, fb, _ang in creases:
+            if e not in cut_set and {face_patch[fa], face_patch[fb]} == {pa, pb}:
+                region.hinge_of_edge[frozenset(e.verts)] = h
+    return [
+        [(vt, p, 0.0 if cut is not None else (None if border else 1.0), src, cut)
+         for vt, p, border, src, cut in zip(lv, lp, lb, lo, lc)]
+        for lv, lp, lb, lo, lc in zip(loops, pts, borders, owners, cut_ids)]
+
+
+def _finish_cut_region(region, loops3d, cuts, edge_cut):
+    """The seam bookkeeping of a cut-open region, once its core edges exist.
+
+    ``loops3d`` are the true 3D boundary loops, ``cuts`` the cut edges as
+    ``(edge, face_a, face_b)`` and ``edge_cut`` the cut id per core edge.
+    """
+    face_patch = region.face_patch
+    for j, cut in enumerate(edge_cut):
+        if cut is None:
+            continue
+        e, fa, fb = cuts[cut]
+        own_f = region.edge_orig_faces[j]
+        own = face_patch[own_f]
+        mate = face_patch[fb if own_f is fa else fa]
+        p0, p1 = region.edge_2d[j]
+        if region.edge_orig_verts[j][0] is not e.verts[0]:
+            p0, p1 = p1, p0
+        region.seams.append((p0, p1, own, mate, cut))
+        region.seam_edges.add(j)
+        region.seam_ends[cut] = (e.verts[0], e.verts[1])
+
+    boundary = {vt for loop in loops3d for vt in loop}
+    fset = set(region.faces)
+    seen = set()
+    for loop in region.loops3d:
+        for vt in loop:
+            if vt in boundary or vt in seen:
+                continue
+            seen.add(vt)
+            pats = []
+            for f in vt.link_faces:
+                if f in fset and face_patch[f] not in pats:
+                    pats.append(face_patch[f])
+            region.pinned.append((vt, pats))
+
+    # The true 3D loops: chain the non-seam edges end to start (a manifold
+    # boundary vert starts exactly one boundary edge).
+    by_start = {}
+    for j, (a, _b) in enumerate(region.edge_orig_verts):
+        if j not in region.seam_edges:
+            by_start.setdefault(a, j)
+    done = set()
+    for j in range(len(region.edge_orig_verts)):
+        if j in region.seam_edges or j in done:
+            continue
+        group, k = [], j
+        while k is not None and k not in done:
+            done.add(k)
+            group.append(k)
+            k = by_start.get(region.edge_orig_verts[k][1])
+        region.stripe_groups.append(group)
+
+    # Lead side per cut: where a seam meets the boundary, the side with the
+    # smaller angle between the seam and the boundary edge; its front reaches
+    # the crease farthest along (t / sin(angle)), the true intersection.
+    angle = {}
+    base = 0
+    for loop2d in region.loops2d:
+        n = len(loop2d)
+        for i in range(n):
+            j_out, j_in = base + i, base + (i - 1) % n
+            vt = region.edge_orig_verts[j_out][0]
+            s_out, s_in = j_out in region.seam_edges, j_in in region.seam_edges
+            if vt not in boundary or s_out == s_in:
+                continue
+            js = j_out if s_out else j_in
+            p_prev, p, p_next = loop2d[i - 1], loop2d[i], loop2d[(i + 1) % n]
+            dix, diy = p[0] - p_prev[0], p[1] - p_prev[1]
+            dox, doy = p_next[0] - p[0], p_next[1] - p[1]
+            turn = math.atan2(dix * doy - diy * dox, dix * dox + diy * doy)
+            side = face_patch[region.edge_orig_faces[js]]
+            per = angle.setdefault(edge_cut[js], {})
+            per[side] = min(per.get(side, math.pi), math.pi - turn)
+        base += n
+    for cut in range(len(cuts)):
+        per = angle.get(cut)
+        if per:
+            region.seam_lead[cut] = min(sorted(per), key=lambda s: per[s])
+        else:
+            sides = [sm[2] for sm in region.seams if sm[4] == cut]
+            if sides:
+                region.seam_lead[cut] = min(sides)
 
 
 def _signed_area(pts):
@@ -731,21 +1061,198 @@ def lift_to_3d(region, p2d, hinges=None):
     return region.patches[_patch_index_at(region, p2d, hinges)].lift(p2d)
 
 
-def _depth_vec(region, p2d, depth, hinges=None):
+def _depth_vec(region, p2d, depth, hinges=None, seams=None):
     """Offset of a new inner point at ``p2d`` for ``depth``.
 
     The region normal on a planar or smooth region; on a bent one the
-    normal of the patch the point falls in, and on a hinge the miter that
-    keeps the point ``depth`` away from both patch planes.
+    normal of the patch the point falls in, and on hinges and seams the
+    miter that keeps the point ``depth`` away from every patch plane it
+    touches (``_miter``).
     """
     if not region.hinges:
         return region.basis[2] * depth
+    tol = region.hinge_tol
+    pats = []
     for h in (region.hinges if hinges is None else hinges):
-        if _on_hinge(p2d, h, region.hinge_tol):
-            na = region.patches[h[2]].normal
-            nb = region.patches[h[3]].normal
-            return (na + nb) * (depth / (1.0 + na.dot(nb)))
-    return region.patches[region.face_patch[_bvh2d_face(region, p2d)]].normal * depth
+        if _on_hinge(p2d, h, tol):
+            for pid in (h[2], h[3]):
+                if pid not in pats:
+                    pats.append(pid)
+    for sm in (region.seams if seams is None else seams):
+        if _on_hinge(p2d, sm, tol):
+            for pid in (sm[2], sm[3]):
+                if pid not in pats:
+                    pats.append(pid)
+    if not pats:
+        pats = [region.face_patch[_bvh2d_face(region, p2d)]]
+    return _miter([region.patches[pid].normal for pid in pats], depth)
+
+
+def _miter(normals, depth):
+    """The offset ``x`` with ``n . x == depth`` for every patch normal ``n``.
+
+    One normal: along it. Two: the miter in their common plane. Three or
+    more: the least-squares solve of ``N x = depth`` (exact for three
+    independent normals, a cube corner), the mean normal when it is singular.
+    """
+    if len(normals) == 1:
+        return normals[0] * depth
+    if len(normals) == 2:
+        na, nb = normals
+        return (na + nb) * (depth / (1.0 + na.dot(nb)))
+    m = Matrix(((0.0, 0.0, 0.0), (0.0, 0.0, 0.0), (0.0, 0.0, 0.0)))
+    b = Vector((0.0, 0.0, 0.0))
+    for nrm in normals:
+        for r in range(3):
+            for c in range(3):
+                m[r][c] += nrm[r] * nrm[c]
+        b += nrm
+    if abs(m.determinant()) > 1e-9:
+        return (m.inverted() @ b) * depth
+    mean = b / len(normals)
+    if mean.length <= EPS:
+        return normals[0] * depth
+    return mean.normalized() * depth
+
+
+def _seam_param(seam, p2d):
+    """Distance of ``p2d`` along seam image ``seam`` from its P0."""
+    P0, P1 = seam[0], seam[1]
+    dx, dy = P1[0] - P0[0], P1[1] - P0[1]
+    L = math.hypot(dx, dy)
+    if L <= EPS:
+        return 0.0
+    return ((p2d[0] - P0[0]) * dx + (p2d[1] - P0[1]) * dy) / L
+
+
+def _seam_hit(region, seams, p2d):
+    """``(cut id, own patch, distance from P0)`` of the first seam image under
+    ``p2d``, or None. The distance names the same 3D point on every image of
+    one cut edge."""
+    for sm in seams:
+        if _on_hinge(p2d, sm, region.hinge_tol):
+            return sm[4], sm[2], _seam_param(sm, p2d)
+    return None
+
+
+class _SeamWelder:
+    """One vert per point of a cut crease, shared by both of its sides.
+
+    A point on a seam has one 2D image per side of the cut, and the two sides
+    only meet again through the verts they share along the crease. Before
+    any face is built, the points the faces will ask for (``points``) are
+    sorted into stations along each crease: a side's points pair up by rank
+    with the other side's when both have as many (the symmetric case, where
+    they coincide, and the asymmetric one, where the lead side's position --
+    the true front/crease intersection, ``Region.seam_lead`` -- wins), else
+    every point is a station of its own. ``vert`` hands out a station's vert,
+    made on first use; ``fill`` puts the stations a face edge along the
+    crease passes over into that face, so both sides hold every crease vert
+    and the seam closes without a gap.
+    """
+
+    def __init__(self, region, seams, points, seeded, key_of, new_vert):
+        self.seams = seams
+        self.region = region
+        self.tol = region.hinge_tol
+        self.new_vert = new_vert
+        self.stations = {}   # cut id -> [[distance, 2D, BMVert or None]]
+        self.alias = {}      # (cut id, side) -> [(that side's distance, station index)]
+        self.crease_s = {}   # BMVert -> {cut id: distance along the crease}
+        for orig, sm in zip(region.seams, seams):
+            cut = sm[4]
+            for vt, P in zip(region.seam_ends[cut], (orig[0], orig[1])):
+                self.crease_s.setdefault(vt, {}).setdefault(cut, _seam_param(sm, P))
+        per = {}
+        for p in points:
+            if key_of(p) in seeded:
+                continue
+            hit = _seam_hit(region, seams, p)
+            if hit is None:
+                continue
+            cut, side, s = hit
+            got = per.setdefault(cut, {}).setdefault(side, [])
+            if all(abs(s - q) > self.tol for q, _p in got):
+                got.append((s, p))
+        for cut, sides in per.items():
+            names = sorted({sm[2] for sm in seams if sm[4] == cut})
+            lead = region.seam_lead.get(cut, names[0])
+            lists = {sd: sorted(sides.get(sd, ()), key=lambda r: r[0]) for sd in names}
+            st = self.stations.setdefault(cut, [])
+            other = [sd for sd in names if sd != lead]
+            if len(names) == 2 and len(lists[lead]) == len(lists[other[0]]):
+                for (s, p), (s2, _p2) in zip(lists[lead], lists[other[0]]):
+                    self.alias.setdefault((cut, lead), []).append((s, len(st)))
+                    self.alias.setdefault((cut, other[0]), []).append((s2, len(st)))
+                    st.append([s, p, None])
+                continue
+            for sd in [lead] + other:
+                for s, p in lists[sd]:
+                    k = next((i for i, rec in enumerate(st) if abs(rec[0] - s) <= self.tol), None)
+                    if k is None:
+                        k = len(st)
+                        st.append([s, p, None])
+                    self.alias.setdefault((cut, sd), []).append((s, k))
+
+    def _station_vert(self, cut, k):
+        rec = self.stations[cut][k]
+        if rec[2] is None or not rec[2].is_valid:
+            rec[2] = self.new_vert(rec[1])
+            self.crease_s.setdefault(rec[2], {})[cut] = rec[0]
+        return rec[2]
+
+    def vert(self, p2d):
+        """The station vert at ``p2d``, or None when it is on no seam."""
+        hit = _seam_hit(self.region, self.seams, p2d)
+        if hit is None:
+            return None
+        cut, side, s = hit
+        for s2, k in self.alias.get((cut, side), ()):
+            if abs(s2 - s) <= self.tol:
+                return self._station_vert(cut, k)
+        st = self.stations.setdefault(cut, [])   # a point nobody planned for
+        self.alias.setdefault((cut, side), []).append((s, len(st)))
+        st.append([s, p2d, None])
+        return self._station_vert(cut, len(st) - 1)
+
+    def fill(self, poly):
+        """``poly`` with the stations between two of its crease verts put in."""
+        if not self.stations:
+            return poly
+        out, n, tol = [], len(poly), self.tol
+        for i in range(n):
+            a, b = poly[i], poly[(i + 1) % n]
+            out.append(a)
+            sa, sb = self.crease_s.get(a), self.crease_s.get(b)
+            if not sa or not sb:
+                continue
+            for cut, s_a in sa.items():
+                s_b = sb.get(cut)
+                if s_b is None:
+                    continue
+                lo, hi = min(s_a, s_b) + tol, max(s_a, s_b) - tol
+                st = self.stations.get(cut, ())
+                mids = sorted((k for k, rec in enumerate(st) if lo < rec[0] < hi),
+                              key=lambda k: st[k][0], reverse=s_a > s_b)
+                out.extend(self._station_vert(cut, k) for k in mids)
+        return out
+
+
+def _on_seam_segment(region, p, q, seams=None):
+    """Do ``p`` and ``q`` both lie on one seam image (a stretch of the crease)?"""
+    for sm in (region.seams if seams is None else seams):
+        if _on_hinge(p, sm, region.hinge_tol) and _on_hinge(q, sm, region.hinge_tol):
+            return True
+    return False
+
+
+def _lift_outset(region, p2d, hinges, seams):
+    """``lift_to_3d`` for an outset point: one on an extended seam lifts through
+    its own side's frame, along the crease line run on past its end."""
+    for P0, P1, own, _mate, _cut in seams:
+        if _on_hinge(p2d, (P0, P1), region.hinge_tol):
+            return region.patches[own].lift(p2d)
+    return lift_to_3d(region, p2d, hinges)
 
 
 def _hinge_cross(hinge, p, q, tol):
@@ -1510,34 +2017,59 @@ def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(Tru
     fresh = []   # only the verts this call created -- `depth` moves these
     fresh_2d = []  # parallel to `fresh`: each one's 2D position
     bent = bool(region.hinges)
+    # cut id -> [distance along the crease, BMVert, sides that asked for it]:
+    # the two images of a point on a cut crease weld into one vert here.
+    def new_vert(p2d):
+        vt = bm.verts.new(surface_snap(region, lift_to_3d(region, p2d)))
+        fresh.append(vt)
+        fresh_2d.append(p2d)
+        return vt
+
+    walls = tl.walls_at(t_eff)
+    welder = None
+    if region.seams:
+        pts = [p for chain in walls.values() for p in chain]
+        pts += [tl.pos_at(vid, t_eff) for loop in tl.front_at(t_eff) for vid in loop]
+        welder = _SeamWelder(region, region.seams, pts, made, key_of, new_vert)
 
     def bmvert(p2d):
         key = key_of(p2d)
         vt = made.get(key)
         if vt is None:
-            vt = bm.verts.new(surface_snap(region, lift_to_3d(region, p2d)))
+            vt = welder.vert(p2d) if welder is not None else None
+            if vt is None:
+                vt = new_vert(p2d)
             made[key] = vt
-            fresh.append(vt)
-            fresh_2d.append(p2d)
         return vt
 
     wall_faces = []   # deselected at the end (native inset does the same)
     inner_faces = []  # the new inner surface -- left selected
+    region_set = set(region.faces)
+    reused = set()    # region faces a cap piece turned out to be, kept as they are
 
     def new_face(poly, src=None, bucket=None):
+        if welder is not None:
+            poly = welder.fill(poly)
         poly = [vt for i, vt in enumerate(poly) if vt not in poly[:i]]
         if len(poly) < 3 or _is_sliver(poly):
             return None
         try:
             f = bm.faces.new(poly)
         except ValueError:
+            # A cap piece over exactly the verts of a region face (the lid of a
+            # wrapped box), or a wall piece (a side of the box once the front
+            # has climbed all of it), is that face: keep it instead of deleting it.
+            f = bm.faces.get(poly)
+            if bucket is not None and f in region_set and f not in reused:
+                reused.add(f)
+                bucket.append(f)
+                return f
             return None
         _copy_face_attrs(f, src)
         if bucket is not None:
             bucket.append(f)
         return f
 
-    walls = tl.walls_at(t_eff)
     chains = {j: list(walls.get(j, ())) for j in range(tl.edge_count)}
 
     # -- interior preservation plan (nothing is mutated yet) -------------
@@ -1569,9 +2101,13 @@ def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(Tru
                 made_faces += 1
             walls_built.append((chain[::-1], face, []))   # a chain runs from b3's side
             continue
+        if j in region.seam_edges:
+            # A cut crease: its two sides meet again along it, no wall.
+            walls_built.append(([], None, []))
+            continue
         # [a, b] + chain (from b's side) in 2D: the rung b -> chain[0], the
         # top along the chain, the rung chain[-1] -> a.
-        pts = [region.vert_2d[a3], region.vert_2d[b3]] + list(chains.get(j, ()))
+        pts = list(region.edge_2d[j]) + list(chains.get(j, ()))
         face, extras, top, n = _build_split_wall(
             region, pts, {0: a3, 1: b3}, (2, len(pts) - 1), bmvert,
             lambda poly, s: new_face(poly, s, wall_faces), src)
@@ -1641,8 +2177,15 @@ def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(Tru
         if plan is not None:
             for vt in plan.survivors:
                 vt.co += _depth_vec(region, region.vert_2d[vt], depth)
+        # The inner end of a cut crease stays put in 2D, yet it is a corner
+        # of the inner surface: it moves by the miter of the patches around it.
+        for vt, pats in region.pinned:
+            if vt.is_valid:
+                vt.co += _miter([region.patches[pid].normal for pid in pats], depth)
 
     doomed = plan.consumed if plan is not None else region.faces
+    if reused:
+        doomed = [f for f in doomed if f not in reused]
     if doomed:
         bmesh.ops.delete(bm, geom=doomed, context='FACES')
     # A vert created for a wall that turned out degenerate would be left
@@ -1720,6 +2263,26 @@ def _outset_hinges(region, outer_loops):
     return out
 
 
+def _outset_seams(region, outer_loops):
+    """The region's seams extended like ``_outset_hinges``: a boundary vert on
+    a cut crease slides out along the crease line, past the seam's end."""
+    grow = 0.0
+    for loop2d, outer2d in zip(region.loops2d, outer_loops):
+        for p, q in zip(loop2d, outer2d):
+            grow = max(grow, _dist2d(p, q))
+    ext = 2.0 * grow + region.hinge_tol
+    out = []
+    for A, B, own, mate, cut in region.seams:
+        L = _dist2d(A, B)
+        if L <= EPS:
+            out.append((A, B, own, mate, cut))
+            continue
+        dx, dy = (B[0] - A[0]) / L, (B[1] - A[1]) / L
+        out.append(((A[0] - dx * ext, A[1] - dy * ext),
+                    (B[0] + dx * ext, B[1] + dy * ext), own, mate, cut))
+    return out
+
+
 def _apply_outset(bm, region, weights, t_abs, depth, select=(True, False)):
     """Build a naive outward offset of the region boundary. Mutates ``bm``.
 
@@ -1756,20 +2319,34 @@ def _apply_outset(bm, region, weights, t_abs, depth, select=(True, False)):
     outer_loops = _outset_positions(region, weights, t_abs)
     bent = bool(region.hinges)
     hinges = _outset_hinges(region, outer_loops) if bent else None
+    seams = _outset_seams(region, outer_loops) if region.seams else []
+
+    def new_vert(p2d):
+        vt = bm.verts.new(_lift_outset(region, p2d, hinges, seams))
+        fresh.append(vt)
+        fresh_2d.append(p2d)
+        return vt
+
+    welder = None
+    if seams:
+        welder = _SeamWelder(region, seams, [p for loop in outer_loops for p in loop],
+                             made, key_of, new_vert)
 
     def bmvert(p2d):
         key = key_of(p2d)
         vt = made.get(key)
         if vt is None:
-            vt = bm.verts.new(lift_to_3d(region, p2d, hinges))
+            vt = welder.vert(p2d) if welder is not None else None
+            if vt is None:
+                vt = new_vert(p2d)
             made[key] = vt
-            fresh.append(vt)
-            fresh_2d.append(p2d)
         return vt
 
     ring_faces = []   # the new outer ring -- left selected
 
     def new_face(poly, src=None):
+        if welder is not None:
+            poly = welder.fill(poly)
         poly = [vt for i, vt in enumerate(poly) if vt not in poly[:i]]
         if len(poly) < 3 or _is_sliver(poly):
             return None
@@ -1792,6 +2369,9 @@ def _apply_outset(bm, region, weights, t_abs, depth, select=(True, False)):
             a3, b3 = loop3d[i], loop3d[(i + 1) % n]
             oa, ob = outer3d[i], outer3d[(i + 1) % n]
             src = region.edge_orig_faces[base + i]
+            if base + i in region.seam_edges:
+                walls_built.append(([], None, []))   # a cut crease gets no ring quad
+                continue
             if bent:
                 # The ring quad, cut where a hinge (extended out past the
                 # boundary) runs through it.
@@ -1815,7 +2395,7 @@ def _apply_outset(bm, region, weights, t_abs, depth, select=(True, False)):
             vt.co += n_axis * depth
     elif abs(depth) > 1e-9:
         for vt, p2d in zip(fresh, fresh_2d):
-            vt.co += _depth_vec(region, p2d, depth, hinges)
+            vt.co += _depth_vec(region, p2d, depth, hinges, seams)
 
     orphans = [vt for vt in fresh if vt.is_valid and not vt.link_faces]
     if orphans:
@@ -1858,7 +2438,20 @@ def _stripe_loops(region, walls, height):
 
     Edge ids run loop-major, in loop order (see ``_build_region``). ``walls``
     holds per edge ``(top, face, extras)``.
+
+    A cut-open region has one 2D loop per outline, yet its walls belong to the
+    true 3D boundary loops (a ring's outline holds both rims): there each
+    ``Region.stripe_groups`` entry makes a loop of its own and the seam edges,
+    which have no walls, drop out.
     """
+    if region.seams:
+        out = []
+        for group in region.stripe_groups:
+            part = [walls[j] for j in group]
+            extra = [(i, f, top) for i, (_t, _f, ex) in enumerate(part) for f, top in ex]
+            near = [region.edge_orig_verts[j][0] for j in group]
+            out.append(StripeLoop(near, [(t, f) for t, f, _ex in part], height, extra))
+        return out
     out, base = [], 0
     for loop3d in region.loops3d:
         part = walls[base:base + len(loop3d)]
@@ -2617,8 +3210,12 @@ class IOPS_OT_inset(bpy.types.Operator):
                 if len(pts) < 2:
                     continue
                 for i, p in enumerate(pts):
+                    # A stretch along a cut crease is the ridge, not the front.
+                    k = (i + 1) % len(pts)
+                    if region.seams and _on_seam_segment(region, pts2d[i], pts2d[k]):
+                        continue
                     front_segs.append(p)
-                    front_segs.append(pts[(i + 1) % len(pts)])
+                    front_segs.append(pts[k])
 
             # -- medial seams --------------------------------------------
             # Wall-top chain segments whose both endpoints sit exactly on
@@ -2632,7 +3229,9 @@ class IOPS_OT_inset(bpy.types.Operator):
             if not node_keys:
                 continue
             walls = tl.walls_at(t_eff)
-            for chain in walls.values():
+            for j, chain in walls.items():
+                if j in region.seam_edges:
+                    continue
                 for i in range(len(chain) - 1):
                     p, q = chain[i], chain[i + 1]
                     pk = (round(p[0], WELD_DIGITS), round(p[1], WELD_DIGITS))
@@ -2663,6 +3262,7 @@ class IOPS_OT_inset(bpy.types.Operator):
             offset = n * self.depth if abs(self.depth) > 1e-9 else None
             outer_loops = _outset_positions(region, weights, t_abs)
             hinges = _outset_hinges(region, outer_loops) if region.hinges else None
+            seams = _outset_seams(region, outer_loops) if region.seams else []
             for loop2d in outer_loops:
                 if hinges is None:
                     pts = [lift_to_3d(region, p) for p in loop2d]
@@ -2670,15 +3270,18 @@ class IOPS_OT_inset(bpy.types.Operator):
                         pts = [p + offset for p in pts]
                 else:
                     loop2d = _insert_hinge_points(region, loop2d, hinges=hinges)[0]
-                    pts = [lift_to_3d(region, p, hinges) for p in loop2d]
+                    pts = [_lift_outset(region, p, hinges, seams) for p in loop2d]
                     if offset is not None:
-                        pts = [p + _depth_vec(region, q, self.depth, hinges)
+                        pts = [p + _depth_vec(region, q, self.depth, hinges, seams)
                                for p, q in zip(pts, loop2d)]
                 if len(pts) < 2:
                     continue
                 for i, p in enumerate(pts):
+                    k = (i + 1) % len(pts)
+                    if seams and _on_seam_segment(region, loop2d[i], loop2d[k], seams):
+                        continue
                     front_segs.append(p)
-                    front_segs.append(pts[(i + 1) % len(pts)])
+                    front_segs.append(pts[k])
         return front_segs
 
     def _drop_dead_handlers(self):

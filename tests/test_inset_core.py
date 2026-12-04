@@ -351,3 +351,43 @@ def test_boundary_level_handles_long_edges():
     lvl = BoundaryLevel(loops, 1e-3)
     assert lvl.beyond((50.0, 50.0)) is True
     assert lvl.beyond((50.0, 0.0005)) is False
+
+
+# --- frozen seams: a region cut open along creases (Inset's cube corner, ring, box) ---
+
+def _front_points(tl, t):
+    return {(round(p[0], 6), round(p[1], 6)) for loop in tl.front_at(t) for p in (tl.pos_at(v, t) for v in loop)}
+
+
+def test_corner_seam_slides_the_crease_ends():
+    # three cube faces of side 2 unfolded into an L, the cut crease's two images
+    # (2,0)-(0,0) and (0,0)-(0,2) frozen
+    loop = [(-2, -2), (0, -2), (2, -2), (2, 0), (0, 0), (0, 2), (-2, 2), (-2, 0)]
+    tl = build_timeline([loop], [[1, 1, 1, 0, 0, 1, 1, 1]])
+    assert tl.first_event_t == pytest.approx(2.0)
+    assert tl.max_t == pytest.approx(2.0)
+    front = _front_points(tl, 0.5)
+    for p in ((1.5, 0.0), (0.0, 0.0), (0.0, 1.5), (-1.5, -1.5)):
+        assert p in front, (p, front)
+
+
+def test_ring_seam_fronts_meet_half_way():
+    # four sides of a cube unfolded into an 8 x 2 strip, both images of the cut frozen
+    tl = build_timeline([[(0, 0), (8, 0), (8, 2), (0, 2)]], [[1, 0, 1, 0]])
+    assert tl.first_event_t == pytest.approx(1.0)
+    assert tl.max_t == pytest.approx(1.0)
+    front = _front_points(tl, 0.5)
+    assert {(8.0, 0.5), (8.0, 1.5), (0.0, 1.5), (0.0, 0.5)} <= front
+    assert all(y in (0.5, 1.5) for _x, y in front)
+
+
+def test_cross_seams_keep_the_lid_corners():
+    # five faces of a box: the lid with the four sides unfolded around it, the
+    # vertical edges cut (each a pair of frozen images meeting at a lid corner)
+    cross = [(-1, -3), (1, -3), (1, -1), (3, -1), (3, 1), (1, 1),
+             (1, 3), (-1, 3), (-1, 1), (-3, 1), (-3, -1), (-1, -1)]
+    tl = build_timeline([cross], [[1, 0, 0] * 4])
+    assert tl.first_event_t == pytest.approx(2.0)
+    assert tl.max_t == pytest.approx(3.0)
+    front = _front_points(tl, 1.5)
+    assert {(1.0, -1.0), (1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0)} <= front
