@@ -16,14 +16,19 @@ bridge:
    consumed the interior outright.
 
 Curved regions are handled approximately by design: new verts are pulled back
-onto the original surface with a BVH nearest-point query.
+onto the original surface with a BVH nearest-point query. A region bent at
+sharp crease edges (two faces at a cube corner) is split into near-planar
+patches that are unfolded about the straight crease lines into one 2D plane
+(``_unfold_patches``); new points lift back through the frame of the patch
+they fall in, and every new polygon is cut along the unfolded creases so the
+ridge edge is kept.
 
 UV Stripe (``uv_stripe_bridge``) can unwrap the walls of each boundary loop
 (the new ring for an outset) as one straight, even UV strip.
 """
 import math
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import bpy
 import bmesh
@@ -45,6 +50,14 @@ EPS = 1e-9
 MIN_EDGE_2D = 1e-6
 # Rounding used to weld skeleton nodes shared by several walls.
 WELD_DIGITS = 6
+# A region edge whose two faces' normals differ by more than CREASE_ANGLE splits
+# the region into near-planar patches that are unfolded about it (``_unfold_patches``).
+# A bend that cannot be unfolded falls back to the one fitted plane while every
+# crease stays below HARD_CREASE; a sharper one skips the region. A crease past
+# MAX_CREASE folds the region back over itself.
+CREASE_ANGLE = math.radians(30.0)
+HARD_CREASE = math.radians(60.0)
+MAX_CREASE = math.radians(170.0)
 
 DIGIT_TYPES = {
     "ZERO": "0", "ONE": "1", "TWO": "2", "THREE": "3", "FOUR": "4",
@@ -76,7 +89,9 @@ class Region:
     """Everything the bridge needs to know about one inset region."""
 
     __slots__ = ("faces", "loops3d", "plane_origin", "basis", "weights",
-                 "loops2d", "edge_orig_verts", "edge_orig_faces", "bvh")
+                 "loops2d", "edge_orig_verts", "edge_orig_faces", "bvh",
+                 "patches", "face_patch", "vert_2d", "hinges", "hinge_of_edge",
+                 "hinge_tol", "bvh2d", "bvh2d_faces")
 
     def __init__(self, faces):
         self.faces = list(faces)
@@ -92,6 +107,59 @@ class Region:
         # Source of material_index / loop data for the wall built on it.
         self.edge_orig_faces = []
         self.bvh = None
+        # Bent regions (``_unfold_patches``): the near-planar patches with their
+        # frames, each region face's patch index, every region vert's unfolded 2D
+        # position, and the hinges as (A2, B2, patch_a, patch_b) -- the unfolded
+        # crease line from A2 to B2 between parent patch_a and child patch_b.
+        # A planar or smoothly curved region has one patch and no hinges.
+        self.patches = []
+        self.face_patch = {}
+        self.vert_2d = {}
+        self.hinges = []
+        self.hinge_of_edge = {}    # frozenset((BMVert, BMVert)) -> hinge index
+        self.hinge_tol = MIN_EDGE_2D
+        self.bvh2d = None          # the unfolded faces at z = 0
+        self.bvh2d_faces = []      # bvh2d polygon index -> region BMFace
+
+
+class _Patch:
+    """One near-planar piece of a bent region and its fold-flat frame.
+
+    3D -> 2D: ``O2 + X2 * ((q - o3) . e1) + Y2 * ((q - o3) . e2)``; ``lift``
+    is its inverse onto the patch plane. ``normal`` is the patch's side of
+    the region (the depth direction).
+    """
+
+    __slots__ = ("faces", "o3", "e1", "e2", "O2", "X2", "Y2", "normal")
+
+    def __init__(self, faces, o3, e1, e2, O2, X2, Y2, normal):
+        self.faces = faces
+        self.o3, self.e1, self.e2 = o3, e1, e2
+        self.O2, self.X2, self.Y2 = O2, X2, Y2
+        self.normal = normal
+
+    def project(self, co):
+        d = co - self.o3
+        a, b = d.dot(self.e1), d.dot(self.e2)
+        return (self.O2[0] + self.X2[0] * a + self.Y2[0] * b,
+                self.O2[1] + self.X2[1] * a + self.Y2[1] * b)
+
+    def lift(self, p2d):
+        dx, dy = p2d[0] - self.O2[0], p2d[1] - self.O2[1]
+        a = dx * self.X2[0] + dy * self.X2[1]
+        b = dx * self.Y2[0] + dy * self.Y2[1]
+        return self.o3 + self.e1 * a + self.e2 * b
+
+    def mirror(self):
+        """Mirror the 2D image across the x axis (the outer-loop winding flip)."""
+        self.O2 = (self.O2[0], -self.O2[1])
+        self.X2 = (self.X2[0], -self.X2[1])
+        self.Y2 = (self.Y2[0], -self.Y2[1])
+        self.normal = -self.normal
+
+
+class _UnfoldError(Exception):
+    """The patches of a bent region cannot be laid flat about straight hinges."""
 
 
 # --------------------------------------------------------------------------
@@ -279,39 +347,258 @@ def _check_loops_simple(loops2d):
                     "boundary projects to a self-intersecting outline")
 
 
+def _find_patches(faces):
+    """Split a region into near-planar patches at its crease edges.
+
+    A crease is an edge with exactly two region faces whose normals differ by
+    more than ``CREASE_ANGLE``; the patches are the face groups flood-filled
+    across every other edge. Returns ``(patches, face_patch, creases)`` where
+    ``creases`` holds ``(edge, face_a, face_b, angle)`` for the creases between
+    two different patches (one inside a patch is no hinge and is dropped).
+    Raises RegionError for a crease past ``MAX_CREASE``.
+    """
+    fset = set(faces)
+    creases = []
+    crease_edges = set()
+    for f in faces:
+        for e in f.edges:
+            if e in crease_edges:
+                continue
+            lf = [g for g in e.link_faces if g in fset]
+            if len(lf) != 2:
+                continue
+            na, nb = lf[0].normal, lf[1].normal
+            if na.length_squared <= 0.0 or nb.length_squared <= 0.0:
+                continue
+            ang = na.angle(nb, 0.0)
+            if ang > CREASE_ANGLE:
+                if ang > MAX_CREASE:
+                    raise RegionError("region folds")
+                crease_edges.add(e)
+                creases.append((e, lf[0], lf[1], ang))
+    face_patch = {}
+    patches = []
+    for f in faces:
+        if f in face_patch:
+            continue
+        pid = len(patches)
+        comp, stack = [], [f]
+        face_patch[f] = pid
+        while stack:
+            cur = stack.pop()
+            comp.append(cur)
+            for e in cur.edges:
+                if e in crease_edges:
+                    continue
+                for g in e.link_faces:
+                    if g in fset and g not in face_patch:
+                        face_patch[g] = pid
+                        stack.append(g)
+        patches.append(comp)
+    creases = [c for c in creases if face_patch[c[1]] != face_patch[c[2]]]
+    return patches, face_patch, creases
+
+
+def _unfold_patches(faces, patches, face_patch, creases, loops3d):
+    """Lay the patches of a bent region flat about their straight crease lines.
+
+    The patch graph (patches joined by their shared creases) must be a tree;
+    every hinge -- all crease edges a patch pair shares -- must be straight
+    and both its faces must wind consistently across it. The largest patch
+    keeps the fitted plane and basis of a planar region; every other patch
+    is rotated about its hinge into its parent's plane. Returns
+    ``(frames, vert_2d, hinges)`` before the winding flip: ``frames`` is a
+    list of ``_Patch`` parallel to ``patches``, ``vert_2d`` maps every region
+    vert to 2D and ``hinges`` holds ``(BMVert p0, BMVert p1, parent, child)``.
+    Raises ``_UnfoldError`` when the bend cannot be laid flat that way and
+    RegionError when a patch folds over its own plane.
+    """
+    pairs = {}
+    for e, fa, fb, _ang in creases:
+        pa, pb = face_patch[fa], face_patch[fb]
+        pairs.setdefault((min(pa, pb), max(pa, pb)), []).append((e, fa, fb))
+    if len(pairs) != len(patches) - 1:
+        raise _UnfoldError("cyclic patch graph")
+
+    lines = {}
+    for key, items in pairs.items():
+        verts = []
+        for e, fa, fb in items:
+            la = next(lp for lp in fa.loops if lp.edge is e)
+            lb = next(lp for lp in fb.loops if lp.edge is e)
+            if la.vert is lb.vert:
+                raise _UnfoldError("inconsistent winding across a crease")
+            for vt in e.verts:
+                if vt not in verts:
+                    verts.append(vt)
+        p0, p1, best = None, None, -1.0
+        for i, a in enumerate(verts):
+            for b in verts[i + 1:]:
+                d2 = (b.co - a.co).length_squared
+                if d2 > best:
+                    p0, p1, best = a, b, d2
+        length = math.sqrt(best) if best > 0.0 else 0.0
+        if length <= 1e-9:
+            raise _UnfoldError("zero-length hinge")
+        d = (p1.co - p0.co) / length
+        for vt in verts:
+            r = vt.co - p0.co
+            if (r - d * r.dot(d)).length > 1e-4 * length:
+                raise _UnfoldError("hinge not straight")
+        lines[key] = (p0, p1, d)
+
+    adj = {}
+    for a, b in pairs:
+        adj.setdefault(a, []).append(b)
+        adj.setdefault(b, []).append(a)
+    area = [sum(f.calc_area() for f in pf) for pf in patches]
+    root = max(range(len(patches)), key=lambda i: area[i])
+
+    origin, normal = _fit_plane(patches[root])
+    _check_planar_enough(patches[root], normal)
+    u, v, n = _make_basis(normal, loops3d)
+    frames = [None] * len(patches)
+    frames[root] = _Patch(patches[root], origin, u, v, (0.0, 0.0),
+                          (1.0, 0.0), (0.0, 1.0), n)
+    order = [root]
+    hinges = []
+    k = 0
+    while k < len(order):
+        parent = order[k]
+        k += 1
+        for child in adj.get(parent, ()):
+            if frames[child] is not None:
+                continue
+            p0, p1, d = lines[(min(parent, child), max(parent, child))]
+            pf = frames[parent]
+            P0 = pf.project(p0.co)
+            P1 = pf.project(p1.co)
+            dx, dy = P1[0] - P0[0], P1[1] - P0[1]
+            dl = math.hypot(dx, dy)
+            if dl <= 1e-12:
+                raise _UnfoldError("hinge degenerates in the parent plane")
+            D = (dx / dl, dy / dl)
+            _c, nc = _fit_plane(patches[child])
+            _check_planar_enough(patches[child], nc)
+            nco = nc - d * nc.dot(d)
+            if nco.length <= 1e-9:
+                raise _UnfoldError("patch normal along its hinge")
+            nco.normalize()
+            s_c = nco.cross(d)
+            frames[child] = _Patch(patches[child], p0.co.copy(), d.copy(), s_c,
+                                   P0, D, (-D[1], D[0]), nco)
+            order.append(child)
+            hinges.append((p0, p1, parent, child))
+    if len(order) != len(patches):
+        raise _UnfoldError("disconnected patch graph")
+
+    vert_2d = {}
+    for pid in order:
+        fr = frames[pid]
+        for f in patches[pid]:
+            for vt in f.verts:
+                if vt not in vert_2d:
+                    vert_2d[vt] = fr.project(vt.co)
+    return frames, vert_2d, hinges
+
+
+def _build_bvh2d(region):
+    """The unfolded region faces at z = 0, for 2D -> patch lookups."""
+    verts, polys, owners = [], [], []
+    index = {}
+    for f in region.faces:
+        poly = []
+        for vt in f.verts:
+            i = index.get(vt)
+            if i is None:
+                i = len(verts)
+                index[vt] = i
+                p = region.vert_2d[vt]
+                verts.append(Vector((p[0], p[1], 0.0)))
+            poly.append(i)
+        if len(poly) >= 3:
+            polys.append(tuple(poly))
+            owners.append(f)
+    region.bvh2d = BVHTree.FromPolygons(verts, polys, all_triangles=False, epsilon=0.0)
+    region.bvh2d_faces = owners
+
+
 def _build_region(faces):
     region = Region(faces)
     loops3d, borders, owners = _boundary_loops(faces)
-    origin, normal = _fit_plane(faces)
-    # Checked against the *fitted* normal, before the winding flip below:
-    # that is the axis the loops are projected along, and it is the one the
-    # face normals are aligned with by construction for a sane region.
-    _check_planar_enough(faces, normal)
-    u, v, n = _make_basis(normal, loops3d)
+    patches, face_patch, creases = _find_patches(faces)
+    unfold = None
+    if len(patches) > 1:
+        try:
+            unfold = _unfold_patches(faces, patches, face_patch, creases, loops3d)
+        except _UnfoldError:
+            if max(c[3] for c in creases) >= HARD_CREASE:
+                raise RegionError("bends around a corner; inset the sides separately")
+            unfold = None   # gentle enough for the one fitted plane, as before
 
-    def project(co, u, v):
-        d = co - origin
-        return (d.dot(u), d.dot(v))
+    if unfold is None:
+        origin, normal = _fit_plane(faces)
+        # Checked against the *fitted* normal, before the winding flip below:
+        # that is the axis the loops are projected along, and it is the one the
+        # face normals are aligned with by construction for a sane region.
+        _check_planar_enough(faces, normal)
+        u, v, n = _make_basis(normal, loops3d)
 
-    # Winding check: the outer loop (largest |signed area|) must be CCW when
-    # viewed down +n. Flipping v flips every signed area and the handedness,
-    # so the basis normal flips with it and holes stay CW.
-    areas = [_signed_area([project(vt.co, u, v) for vt in loop])
-             for loop in loops3d]
-    outer = max(range(len(areas)), key=lambda i: abs(areas[i]))
-    if areas[outer] < 0.0:
-        v = -v
-        n = -n
+        def project(vt):
+            d = vt.co - origin
+            return (d.dot(u), d.dot(v))
 
-    region.plane_origin = origin
-    region.basis = (u, v, n)
+        # Winding check: the outer loop (largest |signed area|) must be CCW when
+        # viewed down +n. Flipping v flips every signed area and the handedness,
+        # so the basis normal flips with it and holes stay CW.
+        areas = [_signed_area([project(vt) for vt in loop])
+                 for loop in loops3d]
+        outer = max(range(len(areas)), key=lambda i: abs(areas[i]))
+        if areas[outer] < 0.0:
+            v = -v
+            n = -n
+
+        region.plane_origin = origin
+        region.basis = (u, v, n)
+        for f in faces:
+            for vt in f.verts:
+                if vt not in region.vert_2d:
+                    region.vert_2d[vt] = project(vt)
+    else:
+        frames, vert_2d, hinge_verts = unfold
+        # Same winding rule as the planar path, over the unfolded outline:
+        # mirroring the 2D plane flips every patch frame (and its normal).
+        areas = [_signed_area([vert_2d[vt] for vt in loop]) for loop in loops3d]
+        outer = max(range(len(areas)), key=lambda i: abs(areas[i]))
+        if areas[outer] < 0.0:
+            for fr in frames:
+                fr.mirror()
+            vert_2d = {vt: (p[0], -p[1]) for vt, p in vert_2d.items()}
+        root = frames[hinge_verts[0][2]] if hinge_verts else frames[0]
+        u, v, n = root.e1, root.e2, root.normal
+        if root.Y2[1] < 0.0:
+            v = -v
+        region.plane_origin = root.o3
+        region.basis = (u, v, n)
+        region.patches = frames
+        region.face_patch = face_patch
+        region.vert_2d = vert_2d
+        for p0, p1, pa, pb in hinge_verts:
+            h = len(region.hinges)
+            region.hinges.append((vert_2d[p0], vert_2d[p1], pa, pb))
+            for e, fa, fb, _ang in creases:
+                if {face_patch[fa], face_patch[fb]} == {pa, pb}:
+                    region.hinge_of_edge[frozenset(e.verts)] = h
+
+    def project(vt):
+        return region.vert_2d[vt]
 
     # Pre-filter the 3D loops exactly the way core.sanitize_loops filters the
     # 2D ones, so core edge id j maps 1:1 onto (loop3d[j], loop3d[j+1]).
     for loop, flags, srcs in zip(loops3d, borders, owners):
         pts2d, verts, ws, fs = [], [], [], []
         for vt, is_border, src in zip(loop, flags, srcs):
-            p = project(vt.co, u, v)
+            p = project(vt)
             w = 1.0 if not is_border else None   # resolved by caller flag
             if pts2d and _dist2d(p, pts2d[-1]) < MIN_EDGE_2D:
                 # This vert is merged into the previous kept one; the edge
@@ -342,6 +629,11 @@ def _build_region(faces):
 
     _check_loops_simple(region.loops2d)
     region.bvh = _build_bvh(faces)
+    if region.hinges:
+        lo = [min(p[i] for loop in region.loops2d for p in loop) for i in (0, 1)]
+        hi = [max(p[i] for loop in region.loops2d for p in loop) for i in (0, 1)]
+        region.hinge_tol = max(MIN_EDGE_2D, 1e-5 * _dist2d(lo, hi))
+        _build_bvh2d(region)
     return region
 
 
@@ -396,16 +688,185 @@ def region_to_2d(region):
     return region.loops2d
 
 
-def project_to_2d(region, co):
-    """Object-space point -> (u, v) coordinates on the region plane."""
-    u, v, _ = region.basis
-    d = co - region.plane_origin
-    return (d.dot(u), d.dot(v))
+def project_to_2d(region, vert):
+    """Region BMVert -> its (u, v) position in the region's (unfolded) 2D plane."""
+    return region.vert_2d[vert]
 
 
-def lift_to_3d(region, p2d):
-    u, v, _ = region.basis
-    return region.plane_origin + u * p2d[0] + v * p2d[1]
+def _bvh2d_face(region, p2d):
+    """The region face whose unfolded image is nearest to ``p2d``."""
+    hit = region.bvh2d.find_nearest(Vector((p2d[0], p2d[1], 0.0)))
+    if hit is None or hit[2] is None:
+        return region.bvh2d_faces[0]
+    return region.bvh2d_faces[hit[2]]
+
+
+def _on_hinge(p, hinge, tol):
+    """Is 2D point ``p`` on the hinge segment (A, B) within ``tol``?"""
+    A, B = hinge[0], hinge[1]
+    dx, dy = B[0] - A[0], B[1] - A[1]
+    L = math.hypot(dx, dy)
+    if L <= EPS:
+        return False
+    rx, ry = p[0] - A[0], p[1] - A[1]
+    if abs(rx * dy - ry * dx) / L > tol:
+        return False
+    w = (rx * dx + ry * dy) / L
+    return -tol <= w <= L + tol
+
+
+def _patch_index_at(region, p2d, hinges=None):
+    """Patch whose frame lifts ``p2d``: a point on a hinge always takes the
+    hinge's parent patch, so it lifts identically from both of its sides."""
+    for h in (region.hinges if hinges is None else hinges):
+        if _on_hinge(p2d, h, region.hinge_tol):
+            return h[2]
+    return region.face_patch[_bvh2d_face(region, p2d)]
+
+
+def lift_to_3d(region, p2d, hinges=None):
+    if not region.hinges:
+        u, v, _ = region.basis
+        return region.plane_origin + u * p2d[0] + v * p2d[1]
+    return region.patches[_patch_index_at(region, p2d, hinges)].lift(p2d)
+
+
+def _depth_vec(region, p2d, depth, hinges=None):
+    """Offset of a new inner point at ``p2d`` for ``depth``.
+
+    The region normal on a planar or smooth region; on a bent one the
+    normal of the patch the point falls in, and on a hinge the miter that
+    keeps the point ``depth`` away from both patch planes.
+    """
+    if not region.hinges:
+        return region.basis[2] * depth
+    for h in (region.hinges if hinges is None else hinges):
+        if _on_hinge(p2d, h, region.hinge_tol):
+            na = region.patches[h[2]].normal
+            nb = region.patches[h[3]].normal
+            return (na + nb) * (depth / (1.0 + na.dot(nb)))
+    return region.patches[region.face_patch[_bvh2d_face(region, p2d)]].normal * depth
+
+
+def _hinge_cross(hinge, p, q, tol):
+    """Where open segment p-q properly crosses the hinge segment, or None.
+
+    The endpoints are rounded to the weld grid and ordered canonically first,
+    so the two polygons sharing an edge get bit-identical crossings (and
+    therefore the same weld key). An endpoint within ``tol`` of the hinge
+    line is no crossing: the polygon already has its vertex there.
+    """
+    p = (round(p[0], WELD_DIGITS), round(p[1], WELD_DIGITS))
+    q = (round(q[0], WELD_DIGITS), round(q[1], WELD_DIGITS))
+    if q < p:
+        p, q = q, p
+    A, B = hinge[0], hinge[1]
+    dx, dy = B[0] - A[0], B[1] - A[1]
+    L = math.hypot(dx, dy)
+    if L <= EPS:
+        return None
+    sp = ((p[0] - A[0]) * dy - (p[1] - A[1]) * dx) / L
+    sq = ((q[0] - A[0]) * dy - (q[1] - A[1]) * dx) / L
+    if abs(sp) <= tol or abs(sq) <= tol or (sp > 0.0) == (sq > 0.0):
+        return None
+    s = sp / (sp - sq)
+    x = (p[0] + (q[0] - p[0]) * s, p[1] + (q[1] - p[1]) * s)
+    w = ((x[0] - A[0]) * dx + (x[1] - A[1]) * dy) / L
+    if w < -tol or w > L + tol:
+        return None
+    return x
+
+
+def _insert_hinge_points(region, pts, closed=True, hinges=None):
+    """Add a point wherever a segment of polyline ``pts`` crosses a hinge.
+
+    Returns ``(out, origin)``: the new point list and, per point, its index
+    in ``pts`` or None for an inserted crossing.
+    """
+    hs = region.hinges if hinges is None else hinges
+    n = len(pts)
+    m = n if closed else n - 1
+    out, origin = [], []
+    for i in range(n):
+        out.append(pts[i])
+        origin.append(i)
+        if i >= m or not hs:
+            continue
+        p, q = pts[i], pts[(i + 1) % n]
+        dx, dy = q[0] - p[0], q[1] - p[1]
+        hits = []
+        for h in hs:
+            x = _hinge_cross(h, p, q, region.hinge_tol)
+            if x is not None:
+                hits.append(((x[0] - p[0]) * dx + (x[1] - p[1]) * dy, x))
+        hits.sort()
+        for _s, x in hits:
+            out.append(x)
+            origin.append(None)
+    return out, origin
+
+
+def _strictly_inside(pts, p, tol):
+    """Inside the polygon and farther than ``tol`` from its outline."""
+    if not _point_in_poly(pts, p):
+        return False
+    n = len(pts)
+    for i in range(n):
+        a, b = pts[i], pts[(i + 1) % n]
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        L2 = dx * dx + dy * dy
+        u = 0.0 if L2 <= EPS * EPS else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2))
+        if _dist2d(p, (a[0] + dx * u, a[1] + dy * u)) <= tol:
+            return False
+    return True
+
+
+def _split_at_hinges(region, pts, hinges=None):
+    """Cut polygon ``pts`` (crossings already inserted) along the hinges.
+
+    A chord runs between two on-hinge vertices that follow each other along
+    the hinge, are not neighbours on the outline and whose midpoint lies
+    inside the polygon (or that nearly coincide, a pinch). Vertices on the
+    cut go to both pieces. Returns the
+    pieces as index lists into ``pts``, the whole polygon when nothing cuts.
+    """
+    hs = region.hinges if hinges is None else hinges
+    tol = region.hinge_tol
+    done, todo = [], [list(range(len(pts)))]
+    guard = 4 * len(pts) + 8
+    while todo:
+        idx = todo.pop()
+        cut = None
+        if guard > 0 and len(idx) > 3:
+            poly = [pts[k] for k in idx]
+            m = len(idx)
+            for h in hs:
+                A, B = h[0], h[1]
+                dx, dy = B[0] - A[0], B[1] - A[1]
+                on = sorted(((poly[i][0] - A[0]) * dx + (poly[i][1] - A[1]) * dy, i)
+                            for i in range(m) if _on_hinge(poly[i], h, tol))
+                for (_s0, i), (_s1, j) in zip(on, on[1:]):
+                    i, j = min(i, j), max(i, j)
+                    if j - i in (1, m - 1):
+                        continue
+                    # Two outline verts that (nearly) meet on the hinge pinch
+                    # the polygon there -- a sliver cap just short of
+                    # collapse: cut it, there is no inside to test.
+                    mid = (0.5 * (poly[i][0] + poly[j][0]), 0.5 * (poly[i][1] + poly[j][1]))
+                    if _dist2d(poly[i], poly[j]) <= tol or _strictly_inside(poly, mid, tol):
+                        cut = (i, j)
+                        break
+                if cut is not None:
+                    break
+        if cut is None:
+            done.append(idx)
+            continue
+        guard -= 1
+        i, j = cut
+        todo.append(idx[i:j + 1])
+        todo.append(idx[j:] + idx[:i + 1])
+    done.reverse()
+    return done
 
 
 def surface_snap(region, co3d):
@@ -662,7 +1123,7 @@ def _plan_interior_clip(region, tl, t_eff, chains, key_of):
             if vt in boundary:
                 survive[vt] = False
                 continue
-            survive[vt] = lvl.beyond(project_to_2d(region, vt.co))
+            survive[vt] = lvl.beyond(project_to_2d(region, vt))
 
     plan = _ClipPlan()
     plan.survivors = [vt for vt, ok in survive.items() if ok]
@@ -687,8 +1148,8 @@ def _plan_interior_clip(region, tl, t_eff, chains, key_of):
         # results out of the bisection.
         if id(a) > id(b):
             a, b = b, a
-        pa = project_to_2d(region, a.co)
-        pb = project_to_2d(region, b.co)
+        pa = project_to_2d(region, a)
+        pb = project_to_2d(region, b)
         ga = lvl.beyond(pa)
         if ga == lvl.beyond(pb):
             raise RuntimeError("edge does not straddle the front")
@@ -722,6 +1183,16 @@ def _plan_interior_clip(region, tl, t_eff, chains, key_of):
         a2, b2 = pts[si], pts[(si + 1) % len(pts)]
         seg_len = _dist2d(a2, b2)
         splice = True
+        # A crossing on a crease edge of a bent region is put exactly where
+        # the front meets the hinge line (the same point the wall split
+        # computes), so the ridge runs through it and no second vertex is
+        # inserted a hair away from it.
+        h = region.hinge_of_edge.get(frozenset((a, b))) if region.hinges else None
+        if h is not None:
+            x = _hinge_cross(region.hinges[h], a2, b2, region.hinge_tol)
+            if x is not None and seg_len > EPS:
+                q = x
+                u = _dist2d(a2, x) / seg_len
         # Land it exactly on a front vert when it is within welding distance:
         # splitting a wall's top edge that close to its end would leave a
         # duplicate vert instead of a usable one.
@@ -779,7 +1250,7 @@ def _plan_interior_clip(region, tl, t_eff, chains, key_of):
         cut_2d = []
         for kind, val in poly:
             if kind == "v":
-                cut_2d.append(project_to_2d(region, val.co))
+                cut_2d.append(project_to_2d(region, val))
             elif kind == "x":
                 cut_2d.append(plan.crossings[val].p2d)
             else:
@@ -873,7 +1344,7 @@ def _loop_encloses(outer, inner):
     return ox0 <= ix0 and oy0 <= iy0 and ix1 <= ox1 and iy1 <= oy1
 
 
-def _fill_front_loops(front, bmvert, new_face, report=None):
+def _fill_front_loops(front, emit, report=None):
     """Cap the front loops, keeping holes as holes.
 
     A front loop's winding tells what it bounds: the region-on-the-left
@@ -886,6 +1357,9 @@ def _fill_front_loops(front, bmvert, new_face, report=None):
     This is the *fallback* path, so it must never be the thing that raises:
     if the polygon-with-hole tessellation fails for a group, that group
     degrades to one plain ngon per loop -- pre-Task-11 behaviour.
+
+    ``emit(pts2d)`` builds the face(s) of one 2D polygon and returns how many
+    it made; every cap polygon, hole triangles included, goes through it.
     """
     areas = [_signed_area(pts) for pts in front]
     outers = [i for i, a in enumerate(areas) if a >= 0.0]
@@ -917,7 +1391,7 @@ def _fill_front_loops(front, bmvert, new_face, report=None):
     for o in outers:
         hs = holes.get(o, ())
         if not hs:
-            made += 1 if new_face([bmvert(p) for p in front[o]]) else 0
+            made += emit(front[o])
             continue
         try:
             seqs = [[Vector((p[0], p[1], 0.0)) for p in front[o]]]
@@ -933,13 +1407,72 @@ def _fill_front_loops(front, bmvert, new_face, report=None):
                 report({'WARNING'},
                        "Inset: hole fill failed, ngon fill used")
             for li in (o,) + tuple(hs):
-                made += 1 if new_face([bmvert(p) for p in front[li]]) else 0
+                made += emit(front[li])
             continue
         for pts in tris:
             if _signed_area(pts) < 0.0:
                 pts.reverse()
-            made += 1 if new_face([bmvert(p) for p in pts]) else 0
+            made += emit(pts)
     return made
+
+
+def _piece_face(region, pts):
+    """A region face of the patch a hinge-split piece lies in: the one under
+    the piece's vertex farthest from every hinge (its other verts may sit on
+    a hinge, where both patches meet)."""
+    best, best_d = pts[0], -1.0
+    for p in pts:
+        d = min((_dist_to_segment(p, h[0], h[1]) for h in region.hinges), default=0.0)
+        if d > best_d:
+            best, best_d = p, d
+    return _bvh2d_face(region, best)
+
+
+def _dist_to_segment(p, a, b):
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    L2 = dx * dx + dy * dy
+    u = 0.0 if L2 <= EPS * EPS else max(0.0, min(1.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2))
+    return _dist2d(p, (a[0] + dx * u, a[1] + dy * u))
+
+
+def _build_split_wall(region, pts, fixed, top_range, bmvert, make, src, hinges=None):
+    """Build one wall (or outset ring quad) of a bent region, cut at the hinges.
+
+    ``pts`` is the wall polygon in 2D; ``fixed`` maps the indices of its two
+    original boundary verts to their BMVerts, the rest go through ``bmvert``.
+    Original indices ``top_range[0]..top_range[1]`` are the wall top, and so
+    are the crossings inserted between them. ``make(poly, src)`` builds a
+    face. The piece holding the original edge is the wall face, the others
+    are returned as ``extras`` with the top verts they hold.
+
+    Returns ``(face, extras, top, faces_made)``; ``top`` runs in ``pts`` order.
+    """
+    ins, origin = _insert_hinge_points(region, pts, hinges=hinges)
+    verts = [fixed[o] if o in fixed else bmvert(p) for p, o in zip(ins, origin)]
+    lo, hi = top_range
+    top, last = [], None
+    for k, o in enumerate(origin):
+        if o is not None:
+            last = o
+            if lo <= o <= hi:
+                top.append(verts[k])
+        elif last is not None and lo <= last < hi:
+            top.append(verts[k])
+    at = [origin.index(o) for o in fixed]
+    face, extras, count = None, [], 0
+    for piece in _split_at_hinges(region, ins, hinges=hinges):
+        poly = [verts[k] for k in piece]
+        primary = face is None and all(k in piece for k in at)
+        f = make(poly, src)
+        if f is None:
+            continue
+        count += 1
+        if primary:
+            face = f
+        else:
+            held = set(poly)
+            extras.append((f, [vt for vt in top if vt in held]))
+    return face, extras, top, count
 
 
 def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(True, False)):
@@ -975,6 +1508,8 @@ def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(Tru
             made.setdefault(key_of(p2d), vt)
 
     fresh = []   # only the verts this call created -- `depth` moves these
+    fresh_2d = []  # parallel to `fresh`: each one's 2D position
+    bent = bool(region.hinges)
 
     def bmvert(p2d):
         key = key_of(p2d)
@@ -983,6 +1518,7 @@ def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(Tru
             vt = bm.verts.new(surface_snap(region, lift_to_3d(region, p2d)))
             made[key] = vt
             fresh.append(vt)
+            fresh_2d.append(p2d)
         return vt
 
     wall_faces = []   # deselected at the end (native inset does the same)
@@ -1020,27 +1556,52 @@ def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(Tru
             chains = plan.chains
 
     made_faces = 0
-    walls_built = []  # per edge: (its wall top from a3's side to b3's, its wall face or None)
+    # per edge: (its wall top from a3's side to b3's, its wall face or None,
+    # the other pieces of a wall cut at a hinge as (face, their top verts))
+    walls_built = []
     for j in range(tl.edge_count):
         a3, b3 = region.edge_orig_verts[j]
-        chain = [bmvert(p) for p in chains.get(j, ())]
         src = region.edge_orig_faces[j]
-        face = new_face([a3, b3] + chain, src, wall_faces)
-        if face is not None:
-            made_faces += 1
-        walls_built.append((chain[::-1], face))   # a chain runs from b3's side
+        if not bent:
+            chain = [bmvert(p) for p in chains.get(j, ())]
+            face = new_face([a3, b3] + chain, src, wall_faces)
+            if face is not None:
+                made_faces += 1
+            walls_built.append((chain[::-1], face, []))   # a chain runs from b3's side
+            continue
+        # [a, b] + chain (from b's side) in 2D: the rung b -> chain[0], the
+        # top along the chain, the rung chain[-1] -> a.
+        pts = [region.vert_2d[a3], region.vert_2d[b3]] + list(chains.get(j, ()))
+        face, extras, top, n = _build_split_wall(
+            region, pts, {0: a3, 1: b3}, (2, len(pts) - 1), bmvert,
+            lambda poly, s: new_face(poly, s, wall_faces), src)
+        made_faces += n
+        walls_built.append((top[::-1], face, extras))
 
     if plan is None:
         front = [[tl.pos_at(vid, t_eff) for vid in loop]
                  for loop in tl.front_at(t_eff)]
         if front:
-            # No original face maps onto a cap ngon (the front consumed the
-            # interior outright), so any region face is as good a donor as
-            # another -- take the first for a stable, non-zeroed result.
-            cap_src = region.faces[0] if region.faces else None
-            made_faces += _fill_front_loops(
-                front, bmvert,
-                lambda poly: new_face(poly, cap_src, inner_faces), report)
+            if not bent:
+                # No original face maps onto a cap ngon (the front consumed the
+                # interior outright), so any region face is as good a donor as
+                # another -- take the first for a stable, non-zeroed result.
+                cap_src = region.faces[0] if region.faces else None
+
+                def emit(pts):
+                    return 1 if new_face([bmvert(p) for p in pts], cap_src, inner_faces) else 0
+            else:
+                # A bent region's cap is cut along every hinge, so the ridge
+                # edge exists; each piece takes a face of its own patch as donor.
+                def emit(pts):
+                    ins, _origin = _insert_hinge_points(region, pts)
+                    count = 0
+                    for piece in _split_at_hinges(region, ins):
+                        pp = [ins[k] for k in piece]
+                        donor = _piece_face(region, pp)
+                        count += 1 if new_face([bmvert(p) for p in pp], donor, inner_faces) else 0
+                    return count
+            made_faces += _fill_front_loops(front, emit, report)
     else:
         # The clipped faces' chords already close every front loop, so no
         # cap ngon is needed -- the preserved interior *is* the cap.
@@ -1064,7 +1625,7 @@ def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(Tru
                    "Inset: %d clipped face(s) dropped as degenerate"
                    % lost)
 
-    if abs(depth) > 1e-9:
+    if abs(depth) > 1e-9 and not bent:
         n = region.basis[2]
         # The preserved interior is part of the new inner surface, so it has
         # to travel with the fresh verts or the surface tears at the clip.
@@ -1073,6 +1634,13 @@ def apply_inset(bm, region, tl, t, depth, use_collapse, report=None, select=(Tru
         if plan is not None:
             for vt in plan.survivors:
                 vt.co += n * depth
+    elif abs(depth) > 1e-9:
+        # Bent: each point moves along its own patch normal (a miter on a hinge).
+        for vt, p2d in zip(fresh, fresh_2d):
+            vt.co += _depth_vec(region, p2d, depth)
+        if plan is not None:
+            for vt in plan.survivors:
+                vt.co += _depth_vec(region, region.vert_2d[vt], depth)
 
     doomed = plan.consumed if plan is not None else region.faces
     if doomed:
@@ -1132,6 +1700,26 @@ def _outset_positions(region, weights, t_abs):
     return out
 
 
+def _outset_hinges(region, outer_loops):
+    """The region's hinges, each extended at both ends past the farthest any
+    boundary vert moves out, so the outset ring is cut along them too."""
+    grow = 0.0
+    for loop2d, outer2d in zip(region.loops2d, outer_loops):
+        for p, q in zip(loop2d, outer2d):
+            grow = max(grow, _dist2d(p, q))
+    ext = 2.0 * grow + region.hinge_tol
+    out = []
+    for A, B, pa, pb in region.hinges:
+        L = _dist2d(A, B)
+        if L <= EPS:
+            out.append((A, B, pa, pb))
+            continue
+        dx, dy = (B[0] - A[0]) / L, (B[1] - A[1]) / L
+        out.append(((A[0] - dx * ext, A[1] - dy * ext),
+                    (B[0] + dx * ext, B[1] + dy * ext), pa, pb))
+    return out
+
+
 def _apply_outset(bm, region, weights, t_abs, depth, select=(True, False)):
     """Build a naive outward offset of the region boundary. Mutates ``bm``.
 
@@ -1164,14 +1752,19 @@ def _apply_outset(bm, region, weights, t_abs, depth, select=(True, False)):
             made.setdefault(key_of(p2d), vt)
 
     fresh = []   # only the verts this call created -- `depth` moves these
+    fresh_2d = []
+    outer_loops = _outset_positions(region, weights, t_abs)
+    bent = bool(region.hinges)
+    hinges = _outset_hinges(region, outer_loops) if bent else None
 
     def bmvert(p2d):
         key = key_of(p2d)
         vt = made.get(key)
         if vt is None:
-            vt = bm.verts.new(lift_to_3d(region, p2d))
+            vt = bm.verts.new(lift_to_3d(region, p2d, hinges))
             made[key] = vt
             fresh.append(vt)
+            fresh_2d.append(p2d)
         return vt
 
     ring_faces = []   # the new outer ring -- left selected
@@ -1189,28 +1782,40 @@ def _apply_outset(bm, region, weights, t_abs, depth, select=(True, False)):
         return f
 
     made_faces = 0
-    walls_built = []  # per edge: (its ring top from a3's side to b3's, its ring face or None)
-    outer_loops = _outset_positions(region, weights, t_abs)
+    # per edge: (its ring top from a3's side to b3's, its ring face or None, other pieces)
+    walls_built = []
     base = 0   # core edge id of loop3d[0] -- ids run loop-major, in order
-    for loop3d, outer2d in zip(region.loops3d, outer_loops):
+    for loop3d, loop2d, outer2d in zip(region.loops3d, region.loops2d, outer_loops):
         n = len(loop3d)
         outer3d = [bmvert(p) for p in outer2d]
         for i in range(n):
             a3, b3 = loop3d[i], loop3d[(i + 1) % n]
             oa, ob = outer3d[i], outer3d[(i + 1) % n]
             src = region.edge_orig_faces[base + i]
+            if bent:
+                # The ring quad, cut where a hinge (extended out past the
+                # boundary) runs through it.
+                pts = [loop2d[i], outer2d[i], outer2d[(i + 1) % n], loop2d[(i + 1) % n]]
+                face, extras, top, k = _build_split_wall(
+                    region, pts, {0: a3, 3: b3}, (1, 2), bmvert, new_face, src, hinges)
+                made_faces += k
+                walls_built.append((top, face, extras))
+                continue
             # a -> oa -> ob -> b keeps the wall's winding consistent with
             # the (untouched) region faces it borders -- see task-10 report.
             face = new_face([a3, oa, ob, b3], src)
             if face is not None:
                 made_faces += 1
-            walls_built.append(([oa, ob], face))
+            walls_built.append(([oa, ob], face, []))
         base += n
 
-    if abs(depth) > 1e-9:
+    if abs(depth) > 1e-9 and not bent:
         n_axis = region.basis[2]
         for vt in fresh:
             vt.co += n_axis * depth
+    elif abs(depth) > 1e-9:
+        for vt, p2d in zip(fresh, fresh_2d):
+            vt.co += _depth_vec(region, p2d, depth, hinges)
 
     orphans = [vt for vt in fresh if vt.is_valid and not vt.link_faces]
     if orphans:
@@ -1237,21 +1842,28 @@ class StripeLoop:
 
     Kept as elements, not ids: a later region's inset deletes and adds elements,
     so indices are only made current once every region is done (``stripe_for``).
+
+    ``extra`` holds the other pieces of walls a bent region cut at a hinge, as
+    ``(wall index, face, the wall top verts that face holds)``.
     """
 
     near: list
     walls: list
     height: float
+    extra: list = field(default_factory=list)
 
 
 def _stripe_loops(region, walls, height):
     """Split the walls built per core edge id into one ``StripeLoop`` per boundary loop.
 
-    Edge ids run loop-major, in loop order (see ``_build_region``).
+    Edge ids run loop-major, in loop order (see ``_build_region``). ``walls``
+    holds per edge ``(top, face, extras)``.
     """
     out, base = [], 0
     for loop3d in region.loops3d:
-        out.append(StripeLoop(list(loop3d), walls[base:base + len(loop3d)], height))
+        part = walls[base:base + len(loop3d)]
+        extra = [(i, f, top) for i, (_t, _f, ex) in enumerate(part) for f, top in ex]
+        out.append(StripeLoop(list(loop3d), [(t, f) for t, f, _ex in part], height, extra))
         base += len(loop3d)
     return out
 
@@ -1279,6 +1891,7 @@ def stripe_for(loop):
     if not all(v.is_valid for v in loop.near):
         raise ValueError("a boundary vertex of the walls was removed")
     far, rungs, corners = [], [], []   # corners: (wall face, [(top vertex, far index)])
+    ats = {}   # wall index -> its at, for the other pieces of a wall cut at a hinge
     for i, (top, face) in enumerate(loop.walls):
         at = []
         for vt in top:
@@ -1289,8 +1902,13 @@ def stripe_for(loop):
             at.append((vt, len(far) - 1))
         if at:
             rungs.append((i, at[0][1]))
+        ats[i] = at
         if face is not None:
             corners.append((face, at))
+    for i, face, top in loop.extra:
+        if face is not None and face.is_valid:
+            held = set(top)
+            corners.append((face, [(vt, k) for vt, k in ats.get(i, ()) if vt in held]))
     if len(far) > 1 and far[-1] is far[0]:
         far.pop()
         rungs = [(i, k % len(far)) for i, k in rungs]
@@ -1980,14 +2598,22 @@ class IOPS_OT_inset(bpy.types.Operator):
 
             n = region.basis[2]
             offset = n * self.depth if abs(self.depth) > 1e-9 else None
+            bent = bool(region.hinges)
 
-            def to_world(p2d):
+            def to_world(p2d, region=region, offset=offset, bent=bent):
                 co = surface_snap(region, lift_to_3d(region, p2d))
+                if bent and offset is not None:
+                    return co + _depth_vec(region, p2d, self.depth)
                 return co + offset if offset is not None else co
 
             # -- front loops --------------------------------------------
+            # On a bent region the wire gets a point on every hinge, so it
+            # bends at the crease instead of chording across it.
             for loop in tl.front_at(t_eff):
-                pts = [to_world(tl.pos_at(vid, t_eff)) for vid in loop]
+                pts2d = [tl.pos_at(vid, t_eff) for vid in loop]
+                if bent:
+                    pts2d = _insert_hinge_points(region, pts2d)[0]
+                pts = [to_world(p) for p in pts2d]
                 if len(pts) < 2:
                     continue
                 for i, p in enumerate(pts):
@@ -2012,8 +2638,12 @@ class IOPS_OT_inset(bpy.types.Operator):
                     pk = (round(p[0], WELD_DIGITS), round(p[1], WELD_DIGITS))
                     qk = (round(q[0], WELD_DIGITS), round(q[1], WELD_DIGITS))
                     if pk in node_keys and qk in node_keys:
-                        seam_segs.append(to_world(p))
-                        seam_segs.append(to_world(q))
+                        line = [p, q]
+                        if bent:
+                            line = _insert_hinge_points(region, line, closed=False)[0]
+                        for s in range(len(line) - 1):
+                            seam_segs.append(to_world(line[s]))
+                            seam_segs.append(to_world(line[s + 1]))
 
         return front_segs, seam_segs, clamped
 
@@ -2031,10 +2661,19 @@ class IOPS_OT_inset(bpy.types.Operator):
             weights = resolve_weights(region, self.use_boundary)
             n = region.basis[2]
             offset = n * self.depth if abs(self.depth) > 1e-9 else None
-            for loop2d in _outset_positions(region, weights, t_abs):
-                pts = [lift_to_3d(region, p) for p in loop2d]
-                if offset is not None:
-                    pts = [p + offset for p in pts]
+            outer_loops = _outset_positions(region, weights, t_abs)
+            hinges = _outset_hinges(region, outer_loops) if region.hinges else None
+            for loop2d in outer_loops:
+                if hinges is None:
+                    pts = [lift_to_3d(region, p) for p in loop2d]
+                    if offset is not None:
+                        pts = [p + offset for p in pts]
+                else:
+                    loop2d = _insert_hinge_points(region, loop2d, hinges=hinges)[0]
+                    pts = [lift_to_3d(region, p, hinges) for p in loop2d]
+                    if offset is not None:
+                        pts = [p + _depth_vec(region, q, self.depth, hinges)
+                               for p, q in zip(pts, loop2d)]
                 if len(pts) < 2:
                     continue
                 for i, p in enumerate(pts):
