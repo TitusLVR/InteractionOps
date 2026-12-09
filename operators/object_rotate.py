@@ -55,9 +55,16 @@ def is_locked(obj, space, axis):
 def rotate_object(context, obj, angle, axis, space):
     """Rotate an object around its own origin, axis taken in the given space."""
     if space == "LOCAL":
-        # Right-multiplying matrix_basis keeps the result independent of
-        # parenting, parent inverse and the object's rotation mode.
-        obj.matrix_basis = obj.matrix_basis @ Matrix.Rotation(math.radians(angle), 4, axis)
+        # Rotate matrix_basis around its own axis column, from the left: the
+        # rotation lands after the scale, so a non-uniform scale stays on its
+        # axes. Right-multiplying would spin the mesh inside the scale instead.
+        # Working in matrix_basis keeps it independent of parenting, parent
+        # inverse and the object's rotation mode.
+        basis = obj.matrix_basis
+        ax = basis.to_3x3().col[AXIS_INDEX[axis]].normalized()
+        pivot = basis.translation.copy()
+        r = Matrix.Translation(pivot) @ Matrix.Rotation(math.radians(angle), 4, ax) @ Matrix.Translation(-pivot)
+        obj.matrix_basis = r @ basis
         return
     w = obj.matrix_world
     ax = world_axis(context, space, axis)
