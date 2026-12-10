@@ -553,6 +553,118 @@ def test_heavy_instance_keeps_full_copies():
     assert copies and all(o.data is not src.data for o in copies), "the mesh is copied in full"
 
 
+def test_median_cursor_pivot():
+    """Median-Cursor: center and axis from the 3D cursor, the circle plane
+    lifted to the median of the selected origins, and the ring runs through
+    that median instead of the active object: radius, slot 0 and a dragged
+    radius all refer to it. Q cycles Active-Cursor -> Median-Cursor."""
+    reset()
+    a = cube("A", location=(3.0, 0.0, 0.0))
+    b = cube("B", location=(0.0, 3.0, 2.0))
+    c = cube("C", location=(-3.0, 0.0, 7.0))
+    select(a, b, c, active=a)
+    bpy.context.scene.cursor.location = (1.0, 1.0, 0.0)
+    bpy.context.scene.cursor.rotation_euler = (0.0, 0.0, 0.0)
+    median = Vector((0.0, 1.0, 3.0))
+    pivot = Vector((1.0, 1.0, 3.0))
+    mod = op_module()
+
+    def setup(op, context):
+        op.pivot_mode = "ACTIVE_CURSOR"
+        op.axis_mode = "CZ"
+        op.source_mode = "GROUP"
+        op.align_mode = "ALIGN"
+        op.count = 4
+
+    def read(op, context):
+        axis = Vector((0.0, 0.0, 1.0))
+        op._test_out = {"pivot": tuple(round(x, 5) for x in op.pivot_co),
+                        "mode": op.pivot_mode,
+                        "radius": mod._natural_radius(op),
+                        "start": mod._arc_effective_start(op, axis)}
+        op.radius_override = 10.0
+        op._dirty = True
+
+    try:
+        out = drive_modal([key("Q"), read, key("RET")], setup=setup)
+        assert out["mode"] == "MEDIAN_CURSOR", out["mode"]
+        assert out["pivot"] == tuple(pivot), out["pivot"]
+        assert out["props"]["pivot_mode"] == "MEDIAN_CURSOR", out["props"]["pivot_mode"]
+        assert abs(out["radius"] - (median - pivot).length) < 1e-5, out["radius"]
+        assert abs(out["start"] - math.pi) < 1e-5, out["start"]      # median sits at -X of the pivot
+        made = [o for o in clones() if o.name.startswith("A.")]
+        assert made, "no clones of the active"
+        for clone in made:
+            delta = clone.matrix_world @ a.matrix_world.inverted()
+            moved = delta @ median
+            planar = (moved - pivot)
+            planar.z = 0.0
+            assert abs(planar.length - 10.0) < 1e-4, (clone.name, planar.length)
+    finally:
+        bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
+        remove_arrays()
+
+
+def test_group_align_keeps_layout():
+    """Group + Align with differently rotated collection instancers: every
+    slot is a rigid copy of the whole selection (the active object's axes are
+    not re-aimed, which would swing the others), and the preview ghosts sit
+    exactly where the clones land."""
+    reset()
+    lib = bpy.data.collections.new("Lib")
+    for name, loc in (("LibA", (0.0, 0.0, 0.0)), ("LibB", (1.0, 0.3, 0.0))):
+        ob = cube(name, location=loc)
+        bpy.context.scene.collection.objects.unlink(ob)
+        lib.objects.link(ob)
+    layout = (((-2.15, 5.96, -2.8), (1.57, 0.66, 1.57)), ((-1.39, 5.96, -2.8), (-1.57, 0.66, 1.57)),
+              ((-1.39, 5.96, 2.13), (-1.57, -0.66, 1.57)), ((-2.15, 5.96, 2.12), (1.57, -0.66, 1.57)))
+    objs = []
+    for i, (loc, rot) in enumerate(layout):
+        e = bpy.data.objects.new(f"Inst{i}", None)
+        e.instance_type = "COLLECTION"
+        e.instance_collection = lib
+        e.location = loc
+        e.rotation_euler = rot
+        bpy.context.scene.collection.objects.link(e)
+        objs.append(e)
+    bpy.context.scene.cursor.location = (-1.8, -0.6, -70.0)
+    select(*objs, active=objs[1])
+    bpy.context.view_layer.update()
+    orig = {o.name: o.matrix_world.copy() for o in objs}
+    mod = op_module()
+    seen = {}
+
+    def setup(op, context):
+        op.source_mode = "GROUP"
+        op.pivot_mode = "ACTIVE_CURSOR"
+        op.axis_mode = "CZ"
+        op.align_mode = "ALIGN"
+        op.count = 4
+
+    def grab(op, context):
+        ghosts = mod._build_ghost_segments(op, context)
+        seen["ghost"] = [m.translation.copy() for _g, m, _r in ghosts[0] + ghosts[2] + ghosts[3]]
+
+    try:
+        drive_modal([grab, key("RET")], setup=setup)
+    finally:
+        bpy.context.scene.cursor.location = (0.0, 0.0, 0.0)
+    made = [o for o in array_objects().values() if o.type == "EMPTY" and o.instance_collection is lib]
+    assert len(made) == 12, len(made)
+    for clone in (o for o in made if o.name.startswith("Inst1")):
+        delta = clone.matrix_world @ orig["Inst1"].inverted()
+        tilt = (delta.to_3x3() @ Vector((0.0, 0.0, 1.0)) - Vector((0.0, 0.0, 1.0))).length
+        assert tilt < 1e-4, f"{clone.name}: the group is tilted off the array axis ({tilt:.3f})"
+        for name, mw in orig.items():
+            want = delta @ mw
+            best = min((want.translation - o.matrix_world.translation).length for o in made)
+            assert best < 1e-4, (clone.name, name, best)
+    real = sorted(tuple(round(x, 4) for x in o.matrix_world.translation) for o in made)
+    ghost = sorted(tuple(round(x, 4) for x in t) for t in seen["ghost"])
+    assert real == ghost, (real[:3], ghost[:3])
+    remove_arrays()
+
+
 def test_light_mode_threshold_off():
     reset()
     src = grid("Heavy", segments=300)
@@ -889,6 +1001,8 @@ TESTS = [
     test_reedit_all_locked_is_refused,
     test_reedit_follows_empty_axis_not_spin,
     test_heavy_instance_keeps_full_copies,
+    test_median_cursor_pivot,
+    test_group_align_keeps_layout,
     test_unregister_is_clean,
 ]
 

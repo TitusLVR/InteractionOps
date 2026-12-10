@@ -40,12 +40,14 @@ def _draw_callback(op, context):
 PIVOT_ACTIVE        = "ACTIVE"          # center & axis from the active object
 PIVOT_CURSOR        = "CURSOR"          # center & axis from the 3D cursor
 PIVOT_ACTIVE_CURSOR = "ACTIVE_CURSOR"   # axis from cursor, circle plane through active
+PIVOT_MEDIAN_CURSOR = "MEDIAN_CURSOR"   # axis from cursor, circle plane through the selection's median
 PIVOT_EMPTY         = "EMPTY"           # re-edit: center from the array Empty (baked_pivot)
-# Cycle order requested: Active-Cursor → Cursor → Active.
-PIVOT_CYCLE        = (PIVOT_ACTIVE_CURSOR, PIVOT_CURSOR, PIVOT_ACTIVE)
+# Cycle order requested: Active-Cursor → Median-Cursor → Cursor → Active.
+PIVOT_CYCLE        = (PIVOT_ACTIVE_CURSOR, PIVOT_MEDIAN_CURSOR, PIVOT_CURSOR, PIVOT_ACTIVE)
 
 PIVOT_LABELS = {
     PIVOT_ACTIVE_CURSOR: "Active-Cursor",
+    PIVOT_MEDIAN_CURSOR: "Median-Cursor",
     PIVOT_CURSOR:        "Cursor",
     PIVOT_ACTIVE:        "Active",
     PIVOT_EMPTY:         "Array Empty",
@@ -156,8 +158,8 @@ for _letter in ("X", "Y", "Z"):
 
 def _pivot_frame_axis(letter, pivot_mode):
     """The non-global axis for `letter` under the current pivot: local axes for
-    the ACTIVE pivot, cursor axes otherwise (CURSOR and ACTIVE_CURSOR both take
-    the axis from the 3D cursor)."""
+    the ACTIVE pivot, cursor axes otherwise (CURSOR, ACTIVE_CURSOR and
+    MEDIAN_CURSOR take the axis from the 3D cursor)."""
     table = _AXIS_LOCAL if pivot_mode == PIVOT_ACTIVE else _AXIS_CURSOR
     return table[letter]
 
@@ -237,6 +239,23 @@ def _resolve_source_roots(context, source_mode):
             return [active, *others], None
         return list(sel), None
     return list(sel), None
+
+
+def _selection_median(context):
+    """Median point (mean) of the selected objects' origins; None when
+    nothing is selected."""
+    pts = []
+    for ob in context.selected_objects:
+        try:
+            pts.append(ob.matrix_world.translation.copy())
+        except ReferenceError:
+            continue
+    if not pts:
+        return None
+    acc = Vector((0.0, 0.0, 0.0))
+    for p in pts:
+        acc += p
+    return acc / len(pts)
 
 
 def _resolve_selection(context, pivot_mode):
@@ -472,17 +491,31 @@ def _signed_angle_around(v_from, v_to, axis):
     return ang
 
 
-def _arc_effective_start(op, axis_vec):
-    """Effective start offset (radians). Slot 0 sits at the active object's
-    angle around the pivot — for every arc mode, so slot 0 always lines up
-    with the active's origin."""
+def _ring_anchor_co(op):
+    """The point the ring of slots passes through (slot 0): the median of the
+    selection with the Median-Cursor pivot, else the active object's origin.
+    None when there is neither."""
+    if op.pivot_mode == PIVOT_MEDIAN_CURSOR:
+        median = getattr(op, "median_co", None)
+        if median is not None:
+            return median.copy()
     active = getattr(op, "active_obj", None)
     if active is None:
-        return 0.0
+        return None
     try:
-        v = active.matrix_world.translation - op.pivot_co
+        return active.matrix_world.translation.copy()
     except ReferenceError:
+        return None
+
+
+def _arc_effective_start(op, axis_vec):
+    """Effective start offset (radians). Slot 0 sits at the ring anchor's
+    angle around the pivot (the active object's origin, or the selection's
+    median with Median-Cursor) — for every arc mode."""
+    anchor = _ring_anchor_co(op)
+    if anchor is None:
         return 0.0
+    v = anchor - op.pivot_co
     right, fwd = _arc_frame(axis_vec)
     v_planar = v - axis_vec * v.dot(axis_vec)
     if v_planar.length > 1e-6:
@@ -581,21 +614,19 @@ def _iter_clone_angles(start_offset, step, n_clones, start_index=1):
 
 
 def _natural_radius(op):
-    """Distance from pivot to the anchor (active object). The preview ring uses
-    this so it visibly passes through the active — and through every clone slot,
-    since slots are produced by rotating the anchor around the pivot."""
-    target = getattr(op, "active_obj", None)
-    if target is None and op.subtree_data:
+    """Distance from pivot to the ring anchor (the active object, or the
+    selection's median with Median-Cursor). The preview ring uses this so it
+    visibly passes through the anchor — and through every clone slot, since
+    slots are produced by rotating the anchor around the pivot."""
+    anchor = _ring_anchor_co(op)
+    if anchor is None and op.subtree_data:
         try:
-            target = op.subtree_data[0][0][0]
-        except IndexError:
-            target = None
-    if target is None:
+            anchor = op.subtree_data[0][0][0].matrix_world.translation.copy()
+        except (IndexError, ReferenceError):
+            anchor = None
+    if anchor is None:
         return 0.0
-    try:
-        return (target.matrix_world.translation - op.pivot_co).length
-    except ReferenceError:
-        return 0.0
+    return (anchor - op.pivot_co).length
 
 
 def _effective_radius(op):
@@ -709,12 +740,8 @@ def _arc_two_point_geometry(op, axis_vec):
       growing toward a full circle as |h| → ∞.
 
     Returns (center_world, radius, start_angle, sweep) or None if degenerate."""
-    A_obj = getattr(op, "active_obj", None)
-    if A_obj is None:
-        return None
-    try:
-        A = A_obj.matrix_world.translation.copy()
-    except ReferenceError:
+    A = _ring_anchor_co(op)
+    if A is None:
         return None
     B_raw = _arc_end_point(op)
     # Force the arc into the plane perpendicular to axis_vec that PASSES through
@@ -787,16 +814,13 @@ def _arc_params(op, axis_vec):
         return center + off, R, start, sweep
     # Center is the user pivot.
     center = op.pivot_co.copy()
-    active = getattr(op, "active_obj", None)
-    # Radius: planar distance from pivot to active when no override.
+    anchor = _ring_anchor_co(op)
+    # Radius: planar distance from pivot to the ring anchor when no override.
     if op.radius_override is not None:
         R = op.radius_override
-    elif active is not None:
-        try:
-            v = active.matrix_world.translation - op.pivot_co
-            R = (v - axis_vec * v.dot(axis_vec)).length
-        except ReferenceError:
-            R = 0.0
+    elif anchor is not None:
+        v = anchor - op.pivot_co
+        R = (v - axis_vec * v.dot(axis_vec)).length
     else:
         R = 0.0
     if R < 1e-3:
@@ -936,6 +960,17 @@ def _aim_radial(mw, axis_vec, pos, center):
     return base
 
 
+def _anchor_align(op):
+    """Alignment that builds the anchor's base frame. A Group clones the whole
+    selection rigidly: aiming the active object's own axes at the center
+    (ALIGN) would swing every other object with it and break the layout, so
+    the group keeps its orientation and only rotates around the axis (as
+    ROTATE); RANDOM_* still layer their spin on top in `_aligned_clone_mw`."""
+    if op.source_mode == SOURCE_GROUP:
+        return ALIGN_ROTATE
+    return op.align_mode
+
+
 def _base_anchor(align_mode, mw, axis_vec, pos, center):
     """Pick the clone's base orientation by mode:
       * ROTATE — keep the source orientation untouched (pure rigid rotation
@@ -954,7 +989,12 @@ def _build_anchor_matrix(op):
     rotation axis with `_tilt_z_to_axis` before R_step is applied."""
     if op.anchor_obj is not None:
         try:
-            return op.anchor_obj.matrix_world.copy()
+            mw = op.anchor_obj.matrix_world.copy()
+            # Median-Cursor: the group turns about the selection's median
+            # (the active's axes kept), so the ring runs through the median.
+            if op.pivot_mode == PIVOT_MEDIAN_CURSOR and getattr(op, "median_co", None) is not None:
+                mw.translation = op.median_co
+            return mw
         except ReferenceError:
             pass
     return Matrix.Translation(_group_anchor_co(op))
@@ -964,6 +1004,8 @@ def _group_anchor_co(op):
     """Anchor for the rigid group rotation. In SOURCE_GROUP we anchor on the
     active object so all other selected objects keep their offsets relative to
     the active's copy. Otherwise fall back to the centroid of source origins."""
+    if op.pivot_mode == PIVOT_MEDIAN_CURSOR and getattr(op, "median_co", None) is not None:
+        return op.median_co.copy()
     anchor = getattr(op, "anchor_obj", None)
     if anchor is not None:
         try:
@@ -1065,7 +1107,7 @@ def _build_ghost_segments(op, context):
     # Base orientation per align mode (ALIGN aims +X at center; ROTATE keeps the
     # source frame). R_step co-rotates it per slot.
     _pos0 = arc_center + (right * math.cos(arc_start) + fwd * math.sin(arc_start)) * arc_R
-    anchor_actual = _base_anchor(op.align_mode, anchor_raw, axis_vec, _pos0, arc_center)
+    anchor_actual = _base_anchor(_anchor_align(op), anchor_raw, axis_vec, _pos0, arc_center)
 
     n_total = max(2, int(op.count))
     if op.arc_mode == ARC_FULL:
@@ -1883,7 +1925,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             cyc = _axis_letter_cycle(event.type, self.pivot_mode)
             self.axis_mode = _cycle(self.axis_mode, cyc) if self.axis_mode in cyc else cyc[0]
             self.pending_normal_pick = False
-            self._resolve_pivot(context)   # ACTIVE_CURSOR center depends on the axis
+            self._resolve_pivot(context)   # *_CURSOR centers depend on the axis
             self._dirty = True
             self.report({"INFO"}, f"Axis: {_axis_label(self.axis_mode)}")
             return {"RUNNING_MODAL"}
@@ -2031,15 +2073,11 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                     params = _arc_two_point_geometry(self, axis_vec)
                     if params is not None:
                         # Use r_min derived from A/B
-                        active = getattr(self, "active_obj", None)
-                        if active is not None:
-                            try:
-                                A = active.matrix_world.translation
-                                B = _arc_end_point(self)
-                                ab_planar = (B - A) - axis_vec * (B - A).dot(axis_vec)
-                                self.arc_apex_h_signed = (ab_planar.length * 0.5)
-                            except ReferenceError:
-                                pass
+                        A = _ring_anchor_co(self)
+                        if A is not None:
+                            B = _arc_end_point(self)
+                            ab_planar = (B - A) - axis_vec * (B - A).dot(axis_vec)
+                            self.arc_apex_h_signed = (ab_planar.length * 0.5)
                 self._dirty = True
                 self.report({"INFO"}, "Arc apex flipped")
             return {"RUNNING_MODAL"}
@@ -2134,12 +2172,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 # directly; the geometry function picks minor or major based
                 # on |h| vs R_min, so dragging through R_min grows the arc
                 # smoothly from minor → semicircle → major (toward full circle).
-                active = getattr(self, "active_obj", None)
-                if active is None:
-                    return {"RUNNING_MODAL"}
-                try:
-                    A = active.matrix_world.translation.copy()
-                except ReferenceError:
+                A = _ring_anchor_co(self)
+                if A is None:
                     return {"RUNNING_MODAL"}
                 B = _arc_end_point(self)
                 AB = B - A
@@ -2167,12 +2201,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
 
         if self.arc_center_drag_active and event.type == "MOUSEMOVE":
             axis_vec = _resolve_axis(self, context)
-            active = getattr(self, "active_obj", None)
-            if active is None:
-                return {"RUNNING_MODAL"}
-            try:
-                A = active.matrix_world.translation.copy()
-            except ReferenceError:
+            A = _ring_anchor_co(self)
+            if A is None:
                 return {"RUNNING_MODAL"}
             B = _arc_end_point(self)
             AB = B - A
@@ -2346,10 +2376,15 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
           * ACTIVE_CURSOR  — axis from the cursor, but the circle plane is lifted
                              along that axis to pass through the active object
                              (center = cursor, shifted axially to active's level).
-        The ACTIVE_CURSOR center depends on the axis, so this must be re-run
+          * MEDIAN_CURSOR  — the same, with the plane through the median point
+                             of the selected objects' origins: a selection laid
+                             out on several levels arrays around the cursor at
+                             its middle height.
+        The *_CURSOR centers depend on the axis, so this must be re-run
         whenever the axis or the pivot mode changes."""
         active = context.active_object
         cursor = context.scene.cursor
+        self.median_co = _selection_median(context)
         if self.pivot_mode == PIVOT_EMPTY:
             self.pivot_obj = None
             self.pivot_co = Vector(self.baked_pivot)
@@ -2360,14 +2395,17 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         elif self.pivot_mode == PIVOT_CURSOR:
             self.pivot_obj = None
             self.pivot_co = cursor.location.copy()
-        else:  # PIVOT_ACTIVE_CURSOR
+        else:  # PIVOT_ACTIVE_CURSOR / PIVOT_MEDIAN_CURSOR
             self.pivot_obj = None
             cur = cursor.location.copy()
             axis = _resolve_axis(self, context)
-            if active is not None and axis.length > 1e-6:
-                act = active.matrix_world.translation
-                # cursor in-plane position, but on the plane that passes through active
-                self.pivot_co = cur + axis * (act - cur).dot(axis)
+            if self.pivot_mode == PIVOT_MEDIAN_CURSOR:
+                level = self.median_co
+            else:
+                level = active.matrix_world.translation if active is not None else None
+            if level is not None and axis.length > 1e-6:
+                # cursor in-plane position, on the plane that passes through `level`
+                self.pivot_co = cur + axis * (level - cur).dot(axis)
             else:
                 self.pivot_co = cur
 
@@ -2688,7 +2726,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 replace_center = _replace_params[0] if _replace_params is not None else self.pivot_co
                 M_slot0 = _clone_matrix(self.pivot_co, axis_vec, _arc_effective_start(self, axis_vec), anchor_eff)
                 # Base orientation per align mode for slot 0; R_step co-rotates per slot.
-                anchor_actual = _base_anchor(self.align_mode, anchor_base_raw, axis_vec, M_slot0.translation, replace_center)
+                anchor_actual = _base_anchor(_anchor_align(self), anchor_base_raw, axis_vec, M_slot0.translation, replace_center)
                 base0 = anchor_actual.copy()
                 base0.translation = M_slot0.translation
                 M_final0 = _aligned_clone_mw(self.align_mode, replace_center, axis_vec,
@@ -2728,7 +2766,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             # Base orientation per align mode for slot 0; R_step co-rotates it per
             # slot (ALIGN keeps X at center; ROTATE spins the source frame).
             _pos0 = arc_center + (right * math.cos(arc_start) + fwd * math.sin(arc_start)) * arc_R
-            anchor_actual = _base_anchor(self.align_mode, anchor_raw, axis_vec, _pos0, arc_center)
+            anchor_actual = _base_anchor(_anchor_align(self), anchor_raw, axis_vec, _pos0, arc_center)
             n_total = max(2, int(self.count))
             if self.arc_mode == ARC_FULL:
                 slot_step = (2 * math.pi) / n_total

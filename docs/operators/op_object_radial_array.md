@@ -13,10 +13,10 @@ Arranges copies of the selected objects around a pivot with a live preview in th
 | <kbd>Esc</kbd> / <kbd>RMB</kbd> | Cancel |
 | <kbd>H</kbd> | Show / hide the help legend |
 | <kbd>Tab</kbd> | More Options: show or hide the rest of the HUD rows |
-| <kbd>Q</kbd> | Cycle pivot: Active-Cursor / Cursor / Active |
+| <kbd>Q</kbd> | Cycle pivot: Active-Cursor / Median-Cursor / Cursor / Active. Active-Cursor and Median-Cursor take the center and axis from the 3D cursor and lift the circle to the active object or to the median of the selection |
 | <kbd>W</kbd> | Cycle arc: 360 / 180 / 90 / 45 / Active to Cursor |
 | <kbd>E</kbd> | Axis-offset mode — then drag to slide the array along the axis |
-| <kbd>R</kbd> | Cycle alignment: Align / Rotate / Random All / Random X / Y / Z |
+| <kbd>R</kbd> | Cycle alignment: Align / Rotate / Random All / Random X / Y / Z. With the Group source, Align keeps the selection's layout and turns it around the axis as one piece, like Rotate |
 | <kbd>D</kbd> | Cycle clone type: Duplicate / Linked / Replace (on a heavy source the first press turns light mode off) |
 | <kbd>T</kbd> | Cycle source: Active / Hierarchy / Group / Pool |
 | <kbd>A</kbd> | Match — snap the original objects onto the nearest slots (press again to restore) |
