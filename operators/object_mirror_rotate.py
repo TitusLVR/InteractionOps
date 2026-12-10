@@ -28,7 +28,7 @@ def _draw_axis_letters(op, context):
     cache = getattr(op, "_ghost_cache", None)
     if cache is None:
         return
-    gizmo = cache[4]
+    _clones, _quads, _outlines, gizmo, _arcs = cache
     region = context.region
     rv3d = context.region_data
     if not gizmo or region is None or rv3d is None:
