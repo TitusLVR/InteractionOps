@@ -8,13 +8,17 @@ from bpy.props import (
 from mathutils import Vector, Matrix
 
 from ..ui.draw import safe_handler_add, safe_handler_remove
-from ..ui.draw.theme import get_theme, Role
+from ..ui.draw.theme import Role
 from ..ui.hud import (
     HUDOverlay, HUDParam,
     MoreOptions, build_help, more_options_property,
     capture_event,
 )
 from ..ui.hud.more import MORE_OPTIONS_HELP
+from ..ui.draw import ghost
+from ..utils.preview_geom import (
+    is_collection_instancer, merged_groups, preview_polygons,
+)
 
 
 # --- HUD / Help ------------------------------------------------------------
@@ -677,60 +681,6 @@ def _mouse_signed_along_axis(context, event, base_co, axis_vec):
 
 # --- Preview (POST_VIEW) -------------------------------------------------
 
-def _mesh_geom_cache(obj):
-    """Return ([verts_local], [edge_idx_pairs], [tri_idx_triplets]) for the mesh,
-    computed once and cached on the operator. Loop triangles are pre-computed
-    so per-clone draw work is just matrix multiplies, not topology re-walks."""
-    mesh = obj.data
-    verts_local = [v.co.copy() for v in mesh.vertices]
-    edge_pairs = [(e.vertices[0], e.vertices[1]) for e in mesh.edges]
-    if not mesh.loop_triangles:
-        try:
-            mesh.calc_loop_triangles()
-        except RuntimeError:
-            pass
-    loops = mesh.loops
-    tri_idx = [(loops[lt.loops[0]].vertex_index,
-                loops[lt.loops[1]].vertex_index,
-                loops[lt.loops[2]].vertex_index)
-               for lt in mesh.loop_triangles]
-    return verts_local, edge_pairs, tri_idx
-
-
-# Corners of Object.bound_box: 0 (-x -y -z), 1 (-x -y +z), 2 (-x +y +z), 3 (-x +y -z),
-# 4..7 the same at +x. Quads wound counter-clockwise seen from outside (back-face culling).
-_BOX_EDGES = ((0, 1), (1, 2), (2, 3), (3, 0), (4, 5), (5, 6), (6, 7), (7, 4),
-              (0, 4), (1, 5), (2, 6), (3, 7))
-_BOX_QUADS = ((0, 1, 2, 3), (4, 7, 6, 5), (0, 4, 5, 1), (3, 2, 6, 7), (0, 3, 7, 4), (1, 5, 6, 2))
-_BOX_TRIS = tuple(t for a, b, c, d in _BOX_QUADS for t in ((a, b, c), (a, c, d)))
-
-
-def _box_geom_cache(obj):
-    """The object's bounding box in the `_mesh_geom_cache` format: 8 vertices,
-    12 edges, 12 triangles. The light-mode preview of heavy sources."""
-    verts_local = [Vector(c) for c in obj.bound_box]
-    return verts_local, list(_BOX_EDGES), list(_BOX_TRIS)
-
-
-def _mesh_edge_segments_world(obj_mw, geom):
-    """Flat edge endpoints in world space using a precomputed local-geom cache."""
-    verts_local, edge_pairs, _ = geom
-    verts_world = [obj_mw @ v for v in verts_local]
-    return [(verts_world[a], verts_world[b]) for a, b in edge_pairs]
-
-
-def _mesh_face_tris_world(obj_mw, geom):
-    """Triangulated faces in world space using a precomputed local-geom cache."""
-    verts_local, _, tri_idx = geom
-    verts_world = [obj_mw @ v for v in verts_local]
-    out = []
-    for a, b, c in tri_idx:
-        out.append(verts_world[a])
-        out.append(verts_world[b])
-        out.append(verts_world[c])
-    return out
-
-
 def _arc_frame(axis_vec):
     """Return (right, fwd) orthonormal basis in the plane perpendicular to axis_vec."""
     up = axis_vec
@@ -1035,7 +985,10 @@ def _group_anchor_co(op):
 
 
 def _build_ghost_segments(op, context):
-    """Build the list of edge segments (in world space) for every predicted clone."""
+    """Ghost instances for every predicted clone: lists of (GhostGeom,
+    matrix, role) for ghost.draw — normal, hovered and locked clones — plus
+    the slot markers. One baked geometry per subtree (`op._ghost_geoms`),
+    placed by the clone matrix of its root."""
     valid = []
     for sub in op.subtree_data:
         try:
@@ -1048,13 +1001,10 @@ def _build_ghost_segments(op, context):
     axis_vec = _resolve_axis(op, context)
     ang_total, step, n_clones = _compute_arc(op, axis_vec)
 
-    segs = []
-    tris = []
+    clones = []
     crosses = []
-    hover_tris = []        # skip/delete mode: faces of the clone under the mouse
-    hover_segs = []
-    locked_tris = []       # clones locked out — shown tinted in the locked colour
-    locked_segs = []
+    hover_clones = []      # skip/delete mode: the clone under the mouse
+    locked_clones = []     # clones locked out — shown tinted in the locked colour
     locked_crosses = []    # slot markers for locked clones
     locked = getattr(op, "locked_slots", set())
     skip_mode = getattr(op, "skip_mode", SKIP_SHOW)
@@ -1063,8 +1013,8 @@ def _build_ghost_segments(op, context):
     hover_slot = getattr(op, "_hover_slot", None)
 
     def _pack():
-        return (segs, tris, crosses, hover_tris, hover_segs,
-                locked_tris, locked_segs, locked_crosses, axis_vec, ang_total)
+        return (clones, crosses, hover_clones, locked_clones,
+                locked_crosses, axis_vec, ang_total)
 
     # After Match, the sources sit on the arc themselves — no preview clones
     # so they don't visually pile on top of the snapped objects.
@@ -1079,7 +1029,15 @@ def _build_ghost_segments(op, context):
     if not subtrees:
         return _pack()
 
-    cache = getattr(op, "_mesh_cache", {})
+    cache = getattr(op, "_ghost_geoms", {})
+
+    def _add(into, role, delta, subtree):
+        root = subtree[0][0]
+        geom = cache.get(root)
+        if geom is not None:
+            into.append((geom, delta @ root.matrix_world, role))
+        else:
+            crosses.append((delta @ root.matrix_world).translation.copy())
     if op.source_mode == SOURCE_POOL:
         for s, (delta, subtree, slot_pos) in enumerate(_pool_fill_iter(op, axis_vec)):
             # Edges always use the theme edge colour; only the fill state varies.
@@ -1088,21 +1046,13 @@ def _build_ghost_segments(op, context):
                     locked_crosses.append(slot_pos.copy())
                 if not show_locked:
                     continue            # HIDE / OFF — locked clone not drawn
-                into_tris = locked_tris
+                into, role = locked_clones, Role.GHOST_LOCKED
             elif s == hover_slot:
-                into_tris = hover_tris
+                into, role = hover_clones, Role.GHOST_CLOSEST
             else:
-                into_tris = tris
+                into, role = clones, Role.GHOST_ACTIVE
             crosses.append(slot_pos.copy())
-            for child_obj, _rel in subtree:
-                child_clone_mw = delta @ child_obj.matrix_world
-                geom = cache.get(child_obj)
-                if geom is not None:
-                    for a, b in _mesh_edge_segments_world(child_clone_mw, geom):
-                        segs.append((a, b))
-                    into_tris.extend(_mesh_face_tris_world(child_clone_mw, geom))
-                else:
-                    crosses.append(child_clone_mw.translation.copy())
+            _add(into, role, delta, subtree)
         return _pack()
 
     # Build slot positions from unified arc params (handles ARC_FULL/ANGLE/CURSOR).
@@ -1144,11 +1094,11 @@ def _build_ghost_segments(op, context):
                 locked_crosses.append(slot_pos.copy())
             if not show_locked:
                 continue
-            into_tris = locked_tris
+            into, role = locked_clones, Role.GHOST_LOCKED
         elif ci == hover_slot:
-            into_tris = hover_tris
+            into, role = hover_clones, Role.GHOST_CLOSEST
         else:
-            into_tris = tris
+            into, role = clones, Role.GHOST_ACTIVE
         R_step = Matrix.Rotation(ci * step, 4, axis_vec).to_3x3()
         base_mw = (R_step @ anchor_actual.to_3x3()).to_4x4()
         base_mw.translation = slot_pos
@@ -1162,15 +1112,7 @@ def _build_ghost_segments(op, context):
         delta = M_anchor_final @ anchor_raw.inverted()
         crosses.append(slot_pos.copy())
         for subtree in subtrees:
-            for child_obj, _rel in subtree:
-                child_clone_mw = delta @ child_obj.matrix_world
-                geom = cache.get(child_obj)
-                if geom is not None:
-                    for a, b in _mesh_edge_segments_world(child_clone_mw, geom):
-                        segs.append((a, b))
-                    into_tris.extend(_mesh_face_tris_world(child_clone_mw, geom))
-                else:
-                    crosses.append(child_clone_mw.translation.copy())
+            _add(into, role, delta, subtree)
 
     return _pack()
 
@@ -1183,40 +1125,13 @@ def _draw_preview_3d(op, context):
     if op._dirty or getattr(op, "_ghost_cache", None) is None:
         op._ghost_cache = _build_ghost_segments(op, context)
         op._dirty = False
-    (segs, tris, crosses, hover_tris, hover_segs,
-     locked_tris, locked_segs, locked_crosses, axis_vec, ang_total) = op._ghost_cache
+    (clones, crosses, hover_clones, locked_clones,
+     locked_crosses, axis_vec, ang_total) = op._ghost_cache
 
-    # Two-pass transparent fill to avoid alpha-stacking when clones overlap:
-    #   1. Depth pre-pass — write only the depth buffer, no color, so the
-    #      nearest front-face of every clone owns its pixels.
-    #   2. Color pass with depth=EQUAL — each pixel gets shaded exactly once
-    #      by the front-most clone; behind clones fail the equality test.
-    if tris:
-        with draw_scope(blend="NONE", depth="LESS_EQUAL",
-                        face_culling="BACK", depth_mask=True,
-                        color_mask=(False, False, False, False)):
-            iops_draw.tris(tris, role=Role.GHOST_DEFAULT, context=context)
-        with draw_scope(blend="ALPHA", depth="EQUAL",
-                        face_culling="BACK", depth_mask=False):
-            iops_draw.tris(tris, role=Role.GHOST_DEFAULT, context=context)
-    # Locked-out clones: stay visible, tinted in the locked colour.
-    if locked_tris:
-        with draw_scope(blend="ALPHA", depth="LESS_EQUAL",
-                        face_culling="NONE", depth_mask=False):
-            iops_draw.tris(locked_tris, role=Role.GHOST_LOCKED, context=context)
-    # Hovered clone (skip/delete mode): tint its faces with the closest colour.
-    if hover_tris:
-        with draw_scope(blend="ALPHA", depth="LESS_EQUAL",
-                        face_culling="NONE", depth_mask=False):
-            iops_draw.tris(hover_tris, role=Role.GHOST_CLOSEST, context=context)
-    # All clone edges share the theme edge colour, regardless of fill state.
-    if segs:
-        flat = []
-        for a, b in segs:
-            flat.append(a)
-            flat.append(b)
-        with draw_scope(blend="ALPHA", depth="LESS_EQUAL"):
-            iops_draw.edges_3d(flat, role=Role.GHOST_EDGE, context=context)
+    # Clone ghosts: baked geometry per subtree drawn under each clone matrix
+    # (fill without alpha stacking + silhouette outline per state colour:
+    # normal, locked-out, hovered — see ui/draw/ghost).
+    ghost.draw(context, clones + locked_clones + hover_clones)
 
     # Visualization uses the unified arc params so ARC_CURSOR draws around the
     # derived center, not the user pivot.
@@ -1444,7 +1359,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self.active_obj = context.active_object  # the arc start sits at this object
         self.subtree_data = []
         self.sources = []
-        self._mesh_cache = {}
+        self._ghost_geoms = {}
         self._ghost_cache = None
         self._source_polygons = 0          # polygons of the unique meshes in the sources
         self._copy_polygons = 0            # polygons one slot copies (every object)
@@ -2485,8 +2400,8 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
     def _rebuild_sources(self, context, geometry=True):
         """Resolve source roots + subtree snapshots according to current source_mode.
         Updates self.subtree_data, self.sources, self.anchor_obj. Also pre-builds
-        a per-mesh geometry cache (verts_local + edge/tri indices) so the modal
-        redraw path doesn't re-walk mesh topology per slot."""
+        one ghost geometry per subtree (`_ghost_geoms`, baked in the root's
+        local space) so the modal redraw only places it per clone."""
         roots, anchor = _resolve_source_roots(context, self.source_mode)
         include_children = self.source_mode in (SOURCE_HIERARCHY, SOURCE_GROUP, SOURCE_POOL)
         self.subtree_data = _build_subtree_data(roots, include_children)
@@ -2494,6 +2409,7 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         self.anchor_obj = anchor
         meshes = {}
         copy_polygons = 0
+        instanced = {}          # preview weight only: never copied, never "heavy"
         for sub in self.subtree_data:
             for child_obj, _rel in sub:
                 try:
@@ -2501,6 +2417,11 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                         n = len(child_obj.data.polygons)
                         meshes[child_obj.data.name_full] = n
                         copy_polygons += n
+                    elif is_collection_instancer(child_obj):
+                        # Copies of an instancer share the collection, so it adds
+                        # no copied polygons — only to the preview's weight.
+                        instanced[child_obj.instance_collection.name_full] = \
+                            preview_polygons(child_obj)
                 except ReferenceError:
                     pass
         self._source_polygons = sum(meshes.values())
@@ -2510,18 +2431,25 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         if not getattr(self, "_light_checked", True):
             self._light_checked = True
             self.light_mode = heavy
-        # Heavy sources preview as bounding boxes even after D turned light
-        # mode off: the full mesh preview is per-vertex Python work per clone.
-        geom_fn = _box_geom_cache if heavy else _mesh_geom_cache
-        cache = {}
+        # One ghost geometry per subtree, baked in the root's local space:
+        # a clone is then just its root's clone matrix. Heavy sources (and
+        # heavy instanced collections, which only weigh on the preview) bake
+        # a bounding box per object, even after D turned light mode off.
+        box = heavy or (bool(threshold)
+                        and self._source_polygons + sum(instanced.values()) > threshold)
+        groups = {}
         for sub in (self.subtree_data if geometry else ()):
-            for child_obj, _rel in sub:
-                if child_obj.type == "MESH" and child_obj.data is not None and child_obj not in cache:
-                    try:
-                        cache[child_obj] = geom_fn(child_obj)
-                    except (ReferenceError, AttributeError):
-                        pass
-        self._mesh_cache = cache
+            root = sub[0][0]
+            if root in groups:
+                continue
+            try:
+                groups[root] = ([o for o, _rel in sub], root.matrix_world.inverted_safe())
+            except ReferenceError:
+                continue
+        baked = (merged_groups(groups, context.evaluated_depsgraph_get(), box=box)
+                 if groups else {})
+        self._ghost_geoms = {root: ghost.GhostGeom(*arrs, is_box=box)
+                             for root, arrs in baked.items() if arrs is not None}
 
     def _toggle_match(self, context):
         """Toggle Match. First press snapshots original matrices and snaps to

@@ -8,6 +8,8 @@ from ..ui.draw.theme import get_theme, axis_color, Role
 from ..ui.hud import text as hud_text
 from ..ui.hud import HUDOverlay, HUDParam, capture_event
 from ..ui.hud.more import build_help
+from ..ui.draw import ghost
+from ..utils.preview_geom import merged_groups
 
 
 def _draw_callback(op, context):
@@ -136,42 +138,6 @@ def _plane_frame(normal):
     right = (right - up * right.dot(up)).normalized()
     fwd = up.cross(right)
     return right, fwd
-
-
-# --- Mesh geometry cache (verbatim pattern from object_radial_array) ------
-
-def _mesh_geom_cache(obj):
-    mesh = obj.data
-    verts_local = [v.co.copy() for v in mesh.vertices]
-    edge_pairs = [(e.vertices[0], e.vertices[1]) for e in mesh.edges]
-    if not mesh.loop_triangles:
-        try:
-            mesh.calc_loop_triangles()
-        except RuntimeError:
-            pass
-    loops = mesh.loops
-    tri_idx = [(loops[lt.loops[0]].vertex_index,
-                loops[lt.loops[1]].vertex_index,
-                loops[lt.loops[2]].vertex_index)
-               for lt in mesh.loop_triangles]
-    return verts_local, edge_pairs, tri_idx
-
-
-def _mesh_edge_segments_world(obj_mw, geom):
-    verts_local, edge_pairs, _ = geom
-    verts_world = [obj_mw @ v for v in verts_local]
-    return [(verts_world[a], verts_world[b]) for a, b in edge_pairs]
-
-
-def _mesh_face_tris_world(obj_mw, geom):
-    verts_local, _, tri_idx = geom
-    verts_world = [obj_mw @ v for v in verts_local]
-    out = []
-    for a, b, c in tri_idx:
-        out.append(verts_world[a])
-        out.append(verts_world[b])
-        out.append(verts_world[c])
-    return out
 
 
 # --- Transform math --------------------------------------------------------
@@ -444,29 +410,26 @@ def _sources_extent(op):
 
 
 def _build_ghosts(op, context):
-    """(segs, tris, plane_quads, plane_outlines, axis_gizmo, rot_arcs) for the
-    preview. plane_quads is a flat tri list; outlines are flat edge lists;
+    """(clones, plane_quads, plane_outlines, axis_gizmo, rot_arcs) for the
+    preview. clones is [(GhostGeom, matrix, role)] for ghost.draw — one baked
+    geometry per subtree, placed by the clone matrix of its root;
+    plane_quads is a flat tri list; outlines are flat edge lists;
     axis_gizmo is [(letter, tip, enabled)]; rot_arcs is [(letter, edge_list)]
     with a 180° arrow arc per enabled axis (Rotate method only)."""
     op.subtree_data = _build_subtree_data([sub[0] for sub in op.subtree_data])
 
-    segs = []
-    tris = []
-    cache = getattr(op, "_mesh_cache", {})
+    clones = []
+    cache = getattr(op, "_ghost_geoms", {})
     for base_delta in _combo_deltas(op, context):
         for subtree in op.subtree_data:
+            geom = cache.get(subtree[0])
+            if geom is None:
+                continue
             delta = _subtree_delta(op, context, base_delta, subtree)
-            for obj in subtree:
-                try:
-                    clone_mw = delta @ obj.matrix_world
-                except ReferenceError:
-                    continue
-                geom = cache.get(obj)
-                if geom is not None:
-                    for a, b in _mesh_edge_segments_world(clone_mw, geom):
-                        segs.append(a)
-                        segs.append(b)
-                    tris.extend(_mesh_face_tris_world(clone_mw, geom))
+            try:
+                clones.append((geom, delta @ subtree[0].matrix_world, Role.GHOST_ACTIVE))
+            except ReferenceError:
+                continue
 
     plane_quads = []
     plane_outlines = []
@@ -511,7 +474,7 @@ def _build_ghosts(op, context):
         tip = op.pivot_co + d * (ext * (0.55 if enabled else 0.35) * gizmo_scale)
         label = ("-" + letter) if (sign or 1) < 0 else letter
         axis_gizmo.append((letter, label, tip, enabled))
-    return segs, tris, plane_quads, plane_outlines, axis_gizmo, rot_arcs
+    return clones, plane_quads, plane_outlines, axis_gizmo, rot_arcs
 
 
 def _draw_preview_3d(op, context):
@@ -521,22 +484,12 @@ def _draw_preview_3d(op, context):
     if op._dirty or getattr(op, "_ghost_cache", None) is None:
         op._ghost_cache = _build_ghosts(op, context)
         op._dirty = False
-    segs, tris, plane_quads, plane_outlines, axis_gizmo, rot_arcs = op._ghost_cache
+    clones, plane_quads, plane_outlines, axis_gizmo, rot_arcs = op._ghost_cache
 
-    # Two-pass transparent fill (depth pre-pass, then color at depth=EQUAL) so
-    # overlapping clones don't alpha-stack. Culling stays off — mirrored
-    # geometry has inverted winding.
-    if tris:
-        with draw_scope(blend="NONE", depth="LESS_EQUAL",
-                        face_culling="NONE", depth_mask=True,
-                        color_mask=(False, False, False, False)):
-            iops_draw.tris(tris, role=Role.GHOST_DEFAULT, context=context)
-        with draw_scope(blend="ALPHA", depth="EQUAL",
-                        face_culling="NONE", depth_mask=False):
-            iops_draw.tris(tris, role=Role.GHOST_DEFAULT, context=context)
-    if segs:
-        with draw_scope(blend="ALPHA", depth="LESS_EQUAL"):
-            iops_draw.edges_3d(segs, role=Role.GHOST_EDGE, context=context)
+    # Clone ghosts: baked geometry per subtree drawn under each clone matrix
+    # (fill without alpha stacking + silhouette outline; mirrored clones cull
+    # their front faces, see ui/draw/ghost).
+    ghost.draw(context, clones)
 
     if plane_quads:
         with draw_scope(blend="ALPHA", depth="LESS_EQUAL",
@@ -905,15 +858,17 @@ class IOPS_OT_Object_Mirror_Rotate(bpy.types.Operator):
         else:
             roots = sel
         self.subtree_data = _build_subtree_data(roots)
-        cache = {}
+        # One ghost geometry per subtree, baked in the root's local space:
+        # a clone is then just the root's clone matrix (see _build_ghosts).
+        groups = {}
         for subtree in self.subtree_data:
-            for obj in subtree:
-                if obj.type == "MESH" and obj.data is not None and obj not in cache:
-                    try:
-                        cache[obj] = _mesh_geom_cache(obj)
-                    except (ReferenceError, AttributeError):
-                        pass
-        self._mesh_cache = cache
+            try:
+                groups[subtree[0]] = (subtree, subtree[0].matrix_world.inverted_safe())
+            except ReferenceError:
+                continue
+        baked = merged_groups(groups, context.evaluated_depsgraph_get())
+        self._ghost_geoms = {root: ghost.GhostGeom(*arrs)
+                             for root, arrs in baked.items() if arrs is not None}
 
     def _load_defaults(self):
         """Start-up state from the addon preferences (Mirror Rotate section);

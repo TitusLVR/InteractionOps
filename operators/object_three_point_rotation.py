@@ -15,18 +15,18 @@ changes, one undo step.
 Space / Enter applies at any step, Backspace steps back, Esc cancels.
 """
 import bpy
-import gpu
 from mathutils import Vector, Matrix
 from bpy_extras.view3d_utils import (
     location_3d_to_region_2d, region_2d_to_origin_3d, region_2d_to_vector_3d,
 )
 
 from ..ui.draw import primitives as iops_draw
-from ..ui.draw import draw_scope, safe_handler_add, safe_handler_remove
+from ..ui.draw import draw_scope, ghost, safe_handler_add, safe_handler_remove
 from ..ui.draw.theme import Role
 from ..ui.hud import HUDOverlay, HUDSection, HUDItem, HUDParam, ItemState, capture_event
 from ..ui.hud.more import build_help
 from ..utils.picking import raycast_from_mouse, hit_owner, SNAP_THRESHOLD_PX
+from ..utils.preview_geom import merged_groups
 from ..utils.three_point_core import (
     DegenerateFrame, frame_from_face, align_matrix, rotation_angle_deg,
     rotate_ray_onto, roll_about_axis,
@@ -42,8 +42,6 @@ ROT_NORMAL = "NORMAL"
 ROT_EDGE = "EDGE"
 ROT_CYCLE = (ROT_POINTS, ROT_NORMAL, ROT_EDGE)
 ROT_LABELS = {ROT_POINTS: "by points", ROT_NORMAL: "by normals", ROT_EDGE: "normals + edge"}
-
-GHOST_FILL_TRI_CAP = 400_000     # above this the ghost is edges only
 
 
 def _roots(objects):
@@ -66,45 +64,23 @@ def _tuple_matrix(m):
 
 # --- ghost geometry -------------------------------------------------------
 
-def _gather_ghost(context, moving):
-    """World-space triangle soup + edge segments of everything that will
-    move: the selected objects, their children and the geometry of any
-    collection instances they own. Read once at invoke (nothing moves until
-    confirm), drawn through a gpu matrix push of the delta."""
-    depsgraph = context.evaluated_depsgraph_get()
-    tris, edges = [], []
-    for inst in depsgraph.object_instances:
-        ob = inst.object
+def _gather_ghost(context, roots):
+    """One ghost geometry per moving root: everything the root and its
+    children draw (evaluated meshes, collection, geometry-nodes, vertex and
+    face instances), baked in the root's local space in one depsgraph pass.
+    Read once at invoke (nothing moves until confirm); a frame draws each one
+    at `total @ root.matrix_world`. Returns [(GhostGeom, root matrix_world)]."""
+    groups, mws = {}, {}
+    for root in roots:
         try:
-            orig = ob.original
-            owner = inst.parent.original if (inst.is_instance and inst.parent is not None) else orig
-        except (ReferenceError, AttributeError):
+            members = [ob for ob in (root, *root.children_recursive) if ob.visible_get()]
+            mws[root] = root.matrix_world.copy()
+            groups[root] = (members, mws[root].inverted_safe())
+        except (ReferenceError, AttributeError, RuntimeError):
             continue
-        if owner not in moving or ob.type != "MESH":
-            continue
-        me = ob.data
-        if me is None:
-            continue
-        mw = inst.matrix_world.copy()
-        try:
-            if not me.loop_triangles:
-                me.calc_loop_triangles()
-            vw = [mw @ v.co for v in me.vertices]
-            loops = me.loops
-            # a mirrored instance (negative determinant) flips the winding;
-            # swap two corners so back-face culling still hides the inside
-            flip = mw.to_3x3().determinant() < 0.0
-            i1, i2 = (2, 1) if flip else (1, 2)
-            for lt in me.loop_triangles:
-                tris.append(vw[loops[lt.loops[0]].vertex_index])
-                tris.append(vw[loops[lt.loops[i1]].vertex_index])
-                tris.append(vw[loops[lt.loops[i2]].vertex_index])
-            for e in me.edges:
-                edges.append(vw[e.vertices[0]])
-                edges.append(vw[e.vertices[1]])
-        except (RuntimeError, ReferenceError, IndexError):
-            continue
-    return tris, edges
+    baked = merged_groups(groups, context.evaluated_depsgraph_get()) if groups else {}
+    return [(ghost.GhostGeom(*arrs), mws[root])
+            for root, arrs in baked.items() if arrs is not None]
 
 
 # --- hover picking ---------------------------------------------------------
@@ -205,46 +181,36 @@ def _face_edge(face, shift=0):
 # the selection on its way is the Ghost Preview tint. Nothing carries its
 # own alpha or size; the theme decides.
 
-def _draw_face(context, face, *, fill, line, width, roll_role=None, roll_shift=0):
+def _draw_face(context, face, *, fill, line, width, roll_role=None, roll_shift=0, xform=None):
     """Face wash (optional) + outline, always on top; `roll_role` also
-    marks the roll edge."""
+    marks the roll edge. `xform` carries the face (picked on the originals)
+    to where the ghost shows it."""
+    if xform is None:
+        def shown(pts):
+            return pts
+    else:
+        def shown(pts):
+            return [xform @ p for p in pts]
     if fill is not None:
         with draw_scope(blend="ALPHA", depth="NONE", face_culling="NONE"):
-            iops_draw.tris(face["tris"], role=fill, context=context)
+            iops_draw.tris(shown(face["tris"]), role=fill, context=context)
     with draw_scope(blend="ALPHA", depth="NONE"):
-        iops_draw.edges_3d(face["edges"], role=line, width=width, context=context)
+        iops_draw.edges_3d(shown(face["edges"]), role=line, width=width, context=context)
         if roll_role is not None:
             a, b, _ = _face_edge(face, roll_shift)
-            iops_draw.edges_3d([a, b], role=roll_role, width="locked", context=context)
+            iops_draw.edges_3d(shown([a, b]), role=roll_role, width="locked", context=context)
 
 
 def _draw_ghost(op, context):
-    """The selection carried by the current delta: a translucent shell plus
-    a wire that reads through the target, so you always see where the
-    selection is going, even inside geometry.
-
-    Depth pre-pass: the front faces are first written to the depth buffer
-    with the colour masked off, then tinted with an EQUAL depth test. Only
-    the nearest surface takes colour, so inner walls and overlapping shells
-    never stack up and the ghost reads as a solid, however complex."""
+    """The selection carried by the current delta: the shared ghost look (a
+    translucent shell, only its nearest surface tinted, plus a silhouette
+    outline that reads through the target), so you always see where the
+    selection is going, even inside geometry. The geometry was uploaded once;
+    a frame only draws it under `total`."""
     total = op._total()
     if _is_identity(total):
         return
-    tris, edges = op._ghost
-    gpu.matrix.push()
-    try:
-        gpu.matrix.multiply_matrix(total)
-        if tris and len(tris) <= GHOST_FILL_TRI_CAP:
-            with draw_scope(blend="NONE", depth="LESS_EQUAL", face_culling="BACK",
-                            depth_mask=True, color_mask=(False, False, False, False)):
-                iops_draw.tris(tris, role=Role.GHOST_PREVIEW, context=context)
-            with draw_scope(blend="ALPHA", depth="EQUAL", face_culling="BACK", depth_mask=False):
-                iops_draw.tris(tris, role=Role.GHOST_PREVIEW, context=context)
-        if edges:
-            with draw_scope(blend="ALPHA", depth="NONE"):
-                iops_draw.edges_3d(edges, role=Role.GHOST_EDGE, width="default", context=context)
-    finally:
-        gpu.matrix.pop()
+    ghost.draw(context, [(geom, total @ mw, Role.GHOST_PREVIEW) for geom, mw in op._ghost])
 
 
 def _is_identity(m):
@@ -287,13 +253,8 @@ def _draw_preview_3d(op, context):
             total = op._total()
             role = Role.PREVIEW_LINE if op._preview is not None else Role.LOCKED_LINE
             width = "preview" if op._preview is not None else "locked"
-            gpu.matrix.push()
-            try:
-                gpu.matrix.multiply_matrix(total)
-                _draw_face(context, af, fill=None, line=role, width=width,
-                           roll_role=role if edge_mode else None)
-            finally:
-                gpu.matrix.pop()
+            _draw_face(context, af, fill=None, line=role, width=width,
+                       roll_role=role if edge_mode else None, xform=total)
             n = (total.to_3x3() @ af["normal"]).normalized()
             with draw_scope(blend="ALPHA", depth="NONE"):
                 iops_draw.edges_3d([op.a_dst, op.a_dst + n * length], role=role,
@@ -303,15 +264,10 @@ def _draw_preview_3d(op, context):
         # sticky or clicked; it sits on the ghost (carried by base)
         sf = op._src_face
         hovering = op._hover_is_source and not op._src_locked
-        gpu.matrix.push()
-        try:
-            gpu.matrix.multiply_matrix(base)
-            _draw_face(context, sf,
-                       fill=Role.GHOST_CLOSEST if hovering else None,
-                       line=Role.CLOSEST_LINE if hovering else Role.LOCKED_LINE,
-                       width="closest" if hovering else "locked")
-        finally:
-            gpu.matrix.pop()
+        _draw_face(context, sf,
+                   fill=Role.GHOST_CLOSEST if hovering else None,
+                   line=Role.CLOSEST_LINE if hovering else Role.LOCKED_LINE,
+                   width="closest" if hovering else "locked", xform=base)
         pick = base @ _pick_of(op, sf)
         with draw_scope(blend="ALPHA", depth="NONE"):
             if hovering and op.snap:
@@ -655,7 +611,7 @@ class IOPS_OT_ThreePointRotation(bpy.types.Operator):
         for r in roots:
             self._moving.update(r.children_recursive)
         self._orig = {ob: ob.matrix_world.copy() for ob in roots}
-        self._ghost = _gather_ghost(context, self._moving)
+        self._ghost = _gather_ghost(context, roots)
 
         self.snap = True
         self.face_to_face = True

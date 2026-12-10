@@ -7,10 +7,12 @@ from mathutils import Matrix, Vector
 from ..ui.draw import safe_handler_add, safe_handler_remove
 from ..ui.draw import primitives as iops_draw
 from ..ui.draw import draw_scope
+from ..ui.draw import ghost
 from ..ui.draw.theme import Role
 from ..ui.hud import HUDOverlay, HUDParam, capture_event
 from ..ui.hud.more import build_help
 from ..utils.alignment_fit import solve_fit
+from ..utils.preview_geom import is_collection_instancer, merged_arrays, object_arrays
 
 
 # --- State enums ----------------------------------------------------------
@@ -208,85 +210,25 @@ def _duplicate_obj(src, world_matrix, collection, linked):
     return created
 
 
-def _is_instancer(obj):
-    return (obj is not None
-            and obj.type == "EMPTY"
-            and obj.instance_collection is not None)
-
-
-def _instancer_geom(op, collection):
-    """Cached list of (inner_local_matrix, verts_local (V,3), tri_idx, edge_idx)
-    for every mesh in `collection.all_objects`. inner_local_matrix accounts for
-    `collection.instance_offset`, so multiplying by an instancer EMPTY's
-    matrix_world reproduces the same placement the depsgraph dupli shows.
-    Built once per collection per modal session — collections don't move
-    during a pick session, so per-frame `to_mesh` is avoided and the per-frame
-    transform is a single NumPy matmul."""
+def _instancer_tris_world(op, empty):
+    """(N,3) world-space triangle verts of what a collection instancer draws
+    (nested instances included, hidden members skipped), or None. The
+    instancer-local arrays are cached per collection for the modal session —
+    collections don't move during a pick session, so a frame costs one NumPy
+    transform and no `to_mesh`."""
+    if not is_collection_instancer(empty):
+        return None
+    coll = empty.instance_collection
     cache = op._collection_geom_cache
-    cached = cache.get(collection)
-    if cached is not None:
-        return cached
-    offset = Matrix.Translation(-collection.instance_offset)
-    entries = []
-    for inner in collection.all_objects:
-        if inner.type != "MESH" or inner.data is None:
-            continue
-        inner_mat = offset @ inner.matrix_world
-        with _eval_mesh(inner) as mesh:
-            n = len(mesh.vertices)
-            if not n:
-                continue
-            if not mesh.loop_triangles:
-                try:
-                    mesh.calc_loop_triangles()
-                except RuntimeError:
-                    continue
-            co = np.empty(n * 3, dtype=np.float64)
-            mesh.vertices.foreach_get("co", co)
-            verts = co.reshape(-1, 3)
-            nt = len(mesh.loop_triangles)
-            tri_idx = np.empty(nt * 3, dtype=np.intp)
-            if nt:
-                mesh.loop_triangles.foreach_get("vertices", tri_idx)
-            edge_idx = np.empty(len(mesh.edges) * 2, dtype=np.intp)
-            if len(mesh.edges):
-                mesh.edges.foreach_get("vertices", edge_idx)
-        entries.append((inner_mat, verts, tri_idx, edge_idx))
-    cache[collection] = entries
-    return entries
-
-
-def _instancer_tris_world(op, empty, world_matrix=None):
-    """(N,3) world-space triangle verts for an EMPTY-instancer's collection
-    contents, or None. `world_matrix` overrides empty.matrix_world (used for
-    ghost preview at a candidate placement)."""
-    coll = empty.instance_collection
-    if coll is None:
+    if coll not in cache:
+        cache[coll] = object_arrays(empty, bpy.context.evaluated_depsgraph_get())
+    arrs = cache[coll]
+    if arrs is None or not len(arrs[1]):
         return None
-    em = world_matrix if world_matrix is not None else empty.matrix_world
-    chunks = []
-    for inner_mat, verts, tri_idx, _edges in _instancer_geom(op, coll):
-        if tri_idx.size == 0:
-            continue
-        M = np.array(em @ inner_mat, dtype=np.float64)
-        vw = verts @ M[:3, :3].T + M[:3, 3]
-        chunks.append(vw[tri_idx])
-    return np.vstack(chunks) if chunks else None
-
-
-def _instancer_edges_world(op, empty, world_matrix=None):
-    coll = empty.instance_collection
-    if coll is None:
-        return None
-    em = world_matrix if world_matrix is not None else empty.matrix_world
-    chunks = []
-    for inner_mat, verts, _tris, edge_idx in _instancer_geom(op, coll):
-        if edge_idx.size == 0:
-            continue
-        M = np.array(em @ inner_mat, dtype=np.float64)
-        vw = verts @ M[:3, :3].T + M[:3, 3]
-        chunks.append(vw[edge_idx])
-    return np.vstack(chunks) if chunks else None
+    verts, tris, _edges = arrs
+    M = np.array(empty.matrix_world, dtype=np.float64)
+    vw = verts @ M[:3, :3].T + M[:3, 3]
+    return vw[tris.reshape(-1)]
 
 
 def _bias_toward_view(coords, rv3d, factor=0.0015):
@@ -366,113 +308,34 @@ def _selected_face_tris_world(op, store: dict):
     return np.vstack(chunks) if chunks else None
 
 
-def _rig_local_geom(op, src):
-    """Cache a source mesh's object-space ghost geometry: a vertex array (V,3),
-    a triangle-vertex index stream, an edge-vertex index stream, and a winding-
-    flip permutation. Built once from the evaluated mesh (a single `to_mesh`)
-    and reused every frame, so the modal preview never re-extracts the mesh —
-    per frame only a matrix transform of the cached verts is needed. This is
-    what keeps the preview cheap when many ghosts are on screen at once."""
-    cache = getattr(op, "_rig_geom_cache", None)
-    if cache is None:
-        cache = op._rig_geom_cache = {}
-    key = src.original
-    cached = cache.get(key)
-    if cached is not None:
-        return cached
-    verts = np.zeros((0, 3))
-    tri_idx = np.zeros(0, dtype=np.intp)
-    edge_idx = np.zeros(0, dtype=np.intp)
-    flip = np.zeros(0, dtype=np.intp)
-    if src.type == "MESH" and src.data is not None:
-        with _eval_mesh(src) as mesh:
-            n = len(mesh.vertices)
-            if n:
-                co = np.empty(n * 3, dtype=np.float64)
-                mesh.vertices.foreach_get("co", co)
-                verts = co.reshape(-1, 3)
-                if not mesh.loop_triangles:
-                    try:
-                        mesh.calc_loop_triangles()
-                    except RuntimeError:
-                        pass
-                loops = mesh.loops
-                tri = []
-                for lt in mesh.loop_triangles:
-                    tri.append(loops[lt.loops[0]].vertex_index)
-                    tri.append(loops[lt.loops[1]].vertex_index)
-                    tri.append(loops[lt.loops[2]].vertex_index)
-                tri_idx = np.asarray(tri, dtype=np.intp)
-                if len(mesh.edges):
-                    edges = np.empty(len(mesh.edges) * 2, dtype=np.intp)
-                    mesh.edges.foreach_get("vertices", edges)
-                    edge_idx = edges
-                n_tri = tri_idx.size // 3
-                if n_tri:
-                    base = np.arange(tri_idx.size).reshape(n_tri, 3)
-                    flip = base[:, [0, 2, 1]].reshape(-1)
-    cached = (verts, tri_idx, edge_idx, flip)
-    cache[key] = cached
-    return cached
+def _bake_rig_ghost(op, context):
+    """Bake the source rig into one ghost geometry, once per modal session.
+
+    A placement draws every source at `t_matrix @ src.matrix_world`, so the
+    rig is baked in the first source's local space (`anchor`) and each
+    placement is the single instance matrix `t_matrix @ anchor.matrix_world`
+    (see `_rig_matrix`). Read from the evaluated mesh, before X can hide the
+    rig (hidden objects are not evaluated). Sets `op._rig_geom` (None when the
+    rig draws no mesh) and `op._rig_anchor_mw`."""
+    op._rig_geom = None
+    op._rig_anchor_mw = Matrix.Identity(4)
+    srcs = list(getattr(op, "source_objs", ()))
+    if not srcs:
+        return
+    try:
+        anchor_mw = srcs[0].matrix_world.copy()
+        arrs = merged_arrays(srcs, anchor_mw.inverted_safe(),
+                             context.evaluated_depsgraph_get())
+    except (ReferenceError, AttributeError):
+        return
+    op._rig_anchor_mw = anchor_mw
+    if arrs is not None:
+        op._rig_geom = ghost.GhostGeom(*arrs)
 
 
-def _draw_rig_ghost(op, context, t_matrix, role=Role.GHOST_DEFAULT):
-    """Draw the source rig as a GPU ghost at the given fit matrix (fill with a
-    self-occlusion depth prepass, plus edges). Used both for the live hovered
-    target and for already-committed picks — nothing is realized in the scene
-    until _finish.
-
-    Mesh sources use a cached object-space geometry (see `_rig_local_geom`) and
-    are transformed per frame with one NumPy matmul — no `to_mesh` per frame,
-    so drawing dozens of ghosts during a mouse-move stays cheap."""
-    tris_chunks = []
-    edges_chunks = []
-    for src in op.source_objs:
-        try:
-            placement = t_matrix @ src.matrix_world
-        except (ReferenceError, ValueError):
-            continue
-        mirrored = placement.to_3x3().determinant() < 0.0
-        if _is_instancer(src):
-            t = _instancer_tris_world(op, src, placement)
-            e = _instancer_edges_world(op, src, placement)
-            # Mirrored placement reverses winding; flip it back so BACK-face
-            # culling keeps the visible side instead of hiding it.
-            if t is not None and len(t):
-                if mirrored:
-                    t = t.reshape(-1, 3, 3)[:, [0, 2, 1], :].reshape(-1, 3)
-                tris_chunks.append(t)
-            if e is not None and len(e):
-                edges_chunks.append(e)
-            continue
-        verts_l, tri_idx, edge_idx, flip = _rig_local_geom(op, src)
-        if verts_l.shape[0] == 0:
-            continue
-        Pnp = np.array(placement, dtype=np.float64)
-        vw = verts_l @ Pnp[:3, :3].T + Pnp[:3, 3]
-        if tri_idx.size:
-            tarr = vw[tri_idx]
-            if mirrored:
-                tarr = tarr[flip]
-            tris_chunks.append(tarr)
-        if edge_idx.size:
-            edges_chunks.append(vw[edge_idx])
-
-    ghost_tris = np.vstack(tris_chunks) if tris_chunks else None
-    ghost_edges = np.vstack(edges_chunks) if edges_chunks else None
-    if ghost_tris is not None and len(ghost_tris):
-        coords = ghost_tris.tolist()
-        with draw_scope(blend="NONE", depth="LESS_EQUAL",
-                        face_culling="BACK", depth_mask=True,
-                        color_mask=(False, False, False, False)):
-            iops_draw.tris(coords, role=role, context=context)
-        with draw_scope(blend="ALPHA", depth="EQUAL",
-                        face_culling="BACK", depth_mask=False):
-            iops_draw.tris(coords, role=role, context=context)
-    if ghost_edges is not None and len(ghost_edges):
-        with draw_scope(blend="ALPHA", depth="LESS_EQUAL"):
-            iops_draw.edges_3d(ghost_edges.tolist(), role=Role.GHOST_EDGE,
-                               context=context)
+def _rig_matrix(op, t_matrix):
+    """Instance matrix of the baked rig ghost at the fit matrix `t_matrix`."""
+    return t_matrix @ op._rig_anchor_mw
 
 
 def _draw_preview_3d(op, context):
@@ -485,14 +348,14 @@ def _draw_preview_3d(op, context):
         if obj is None:
             return
         try:
-            if _is_instancer(obj):
+            if is_collection_instancer(obj):
                 tris = _instancer_tris_world(op, obj)
             else:
-                verts_l, tri_idx, _e, _f = _rig_local_geom(op, obj)
-                if verts_l.shape[0] == 0 or tri_idx.size == 0:
+                verts_l, tri_v, _tp, _n = _face_geom_for(op, obj)
+                if verts_l is None or tri_v is None:
                     return
                 M = np.array(obj.matrix_world, dtype=np.float64)
-                tris = (verts_l @ M[:3, :3].T + M[:3, 3])[tri_idx]
+                tris = (verts_l @ M[:3, :3].T + M[:3, 3])[tri_v.reshape(-1)]
         except ReferenceError:
             return
         if tris is None or len(tris) == 0:
@@ -562,9 +425,14 @@ def _draw_preview_3d(op, context):
                 skipped_store[obj] = skipped
         _draw_face_fill(skipped_store, Role.GHOST_LOCKED)
 
-    # Object-mode preview: in PICK_TGT_OBJS draw a rig-ghost at every chosen
+    # Rig ghosts: the baked rig (see _bake_rig_ghost) drawn once per
+    # placement by its instance matrix, all in one ghost.draw call. Nothing is
+    # realized in the scene until _finish.
+    geom = getattr(op, "_rig_geom", None)
+    placements = []
+    # Object-mode preview: in PICK_TGT_OBJS a rig ghost at every chosen
     # target so the user sees where Enter will stamp clones.
-    if op.mode == MODE_PICK_TGT_OBJS and op.ref_obj is not None:
+    if geom is not None and op.mode == MODE_PICK_TGT_OBJS and op.ref_obj is not None:
         for tgt in op.target_objs:
             if tgt is op.ref_obj:
                 continue
@@ -572,22 +440,25 @@ def _draw_preview_3d(op, context):
                 t_matrix, _fit_kind = _compute_fit_cached(op, tgt)
             except (ReferenceError, ValueError):
                 continue
-            _draw_rig_ghost(op, context, t_matrix, role=Role.GHOST_PREVIEW)
+            placements.append((geom, _rig_matrix(op, t_matrix), Role.GHOST_PREVIEW))
 
     # Auto-hint placements — rig ghost at each component the user kept in
     # target_polys. Skipped components are hidden until the user clicks them
     # back in. Mirrored placements get their own color so a flip is visible
     # BEFORE stamping.
-    if op.mode == MODE_PICK_TGT_POLY and op.hint_fits:
+    if geom is not None and op.mode == MODE_PICK_TGT_POLY and op.hint_fits:
         for obj, fits in op.hint_fits.items():
             sel = op.target_polys.get(obj, set())
             if not sel:
                 continue
             for comp, t_matrix, is_mirror in fits:
                 if comp <= sel:
-                    _draw_rig_ghost(
-                        op, context, t_matrix,
-                        role=Role.GHOST_MIRROR if is_mirror else Role.GHOST_PREVIEW)
+                    placements.append((
+                        geom, _rig_matrix(op, t_matrix),
+                        Role.GHOST_MIRROR if is_mirror else Role.GHOST_PREVIEW))
+    if placements:
+        ghost.draw(context, placements)
+
 
 def _draw_callback(op, context):
     helpo = getattr(op, "_help", None)
@@ -630,7 +501,7 @@ class IOPS_OT_Object_Aligner(bpy.types.Operator):
         # not register as picking the source itself).
         self.source_excluded = set(self.source_set)
         for src in sel:
-            if _is_instancer(src):
+            if is_collection_instancer(src):
                 for inner in src.instance_collection.all_objects:
                     self.source_excluded.add(inner)
         self._collection_geom_cache = {}
@@ -681,9 +552,9 @@ class IOPS_OT_Object_Aligner(bpy.types.Operator):
         self.hint_fits = {}
         self.force_mode = True
         self._bmesh_cache = {}
-        self._rig_geom_cache = {}
         self._face_geom_cache = {}
         self._fit_cache = {}
+        _bake_rig_ghost(self, context)
         self.rig_hidden = False
         self.ref_tangent_anchor = False
         # LMB drag-paint state for ref-poly marking.
@@ -784,7 +655,8 @@ class IOPS_OT_Object_Aligner(bpy.types.Operator):
             except (ReferenceError, RuntimeError):
                 pass
         self._bmesh_cache = {}
-        self._rig_geom_cache = {}
+        self._rig_geom = None
+        self._collection_geom_cache = {}
         self._face_geom_cache = {}
         self._fit_cache = {}
 
@@ -885,7 +757,7 @@ class IOPS_OT_Object_Aligner(bpy.types.Operator):
                 for obj in context.visible_objects:
                     if obj in self.source_excluded or obj is self.ref_obj:
                         continue
-                    if obj.type == "MESH" or _is_instancer(obj):
+                    if obj.type == "MESH" or is_collection_instancer(obj):
                         self.target_objs.add(obj)
                 return {"RUNNING_MODAL"}
             if event.type == "Q":

@@ -174,7 +174,7 @@ def drive_modal(events, setup=None, expect_error=False):
                             for k, v in self.as_keywords().items()}
             out["locked"] = set(self.locked_slots)
             out["light_mode"] = self.light_mode
-            out["cache_sizes"] = sorted(len(g[0]) for g in self._mesh_cache.values())
+            out["cache_sizes"] = sorted(len(g.verts) for g in self._ghost_geoms.values())
             out.update(getattr(self, "_test_out", {}))
         except Exception:
             out["error"] = traceback.format_exc()
@@ -444,7 +444,12 @@ def test_box_geometry_faces_outward():
     reset()
     ob = cube("Box", location=(0.0, 0.0, 0.0), size=1.0)
     bpy.context.view_layer.update()
-    verts, edges, tris = op_module()._box_geom_cache(ob)
+    from InteractionOps.utils import preview_geom
+    from mathutils import Vector
+    arr_v, arr_t, arr_e = preview_geom.object_arrays(ob, box=True)
+    verts = [Vector(v) for v in arr_v]
+    tris = [tuple(int(i) for i in t) for t in arr_t]
+    edges = [tuple(int(i) for i in e) for e in arr_e]
     assert len(verts) == 8 and len(edges) == 12 and len(tris) == 12
     for a, b, c in tris:
         n = (verts[b] - verts[a]).cross(verts[c] - verts[a])
@@ -476,7 +481,10 @@ def test_light_mode_heavy_source():
         t0 = time.perf_counter()
         op._rebuild_sources(context)
         timing["sources"] = time.perf_counter() - t0
-        op._test_out = {"segs": len(mod._build_ghost_segments(op, context)[0]),
+        ghosts = mod._build_ghost_segments(op, context)
+        placed = ghosts[0] + ghosts[2] + ghosts[3]      # normal + hovered + locked
+        op._test_out = {"ghosts": len(placed),
+                        "boxes": all(g.is_box and len(g) == 12 for g, _m, _r in placed),
                         "label": op._clone_label()}
 
     out = drive_modal([count_12, time_preview, key("RET")])
@@ -484,7 +492,7 @@ def test_light_mode_heavy_source():
           f"source scan {timing['sources'] * 1000:.2f} ms")
     assert out["light_mode"] is True
     assert out["cache_sizes"] == [8], out["cache_sizes"]
-    assert out["segs"] == 11 * 12, out["segs"]
+    assert out["ghosts"] == 11 and out["boxes"], (out["ghosts"], out["boxes"])
     assert timing["preview"] < 0.05, timing
     assert timing["sources"] < 0.5, timing
     assert out["label"] == "Linked (heavy source, 150,544 polygons)", out["label"]
@@ -519,6 +527,30 @@ def test_light_mode_d_makes_full_copies():
     assert out["cache_sizes"] == [8], "the preview stays a bounding box"
     got = clones()
     assert len(got) == 5 and all(o.data is not src.data for o in got)
+
+
+def test_heavy_instance_keeps_full_copies():
+    """An Empty instancing a heavy collection weighs only on the preview: its
+    copies share the collection, so light mode (linked clones) stays off and
+    the mesh beside it is still copied in full; the preview turns to boxes."""
+    reset()
+    src = cube("Small", location=(2.0, 0.0, 0.0), size=1.0)
+    heavy = grid("HeavyLib")
+    lib = bpy.data.collections.new("Lib")
+    lib.objects.link(heavy)
+    bpy.context.scene.collection.objects.unlink(heavy)
+    inst = bpy.data.objects.new("Inst", None)
+    inst.instance_type = "COLLECTION"
+    inst.instance_collection = lib
+    inst.location = (2.0, 2.0, 0.0)
+    bpy.context.scene.collection.objects.link(inst)
+    select(src, inst, active=src)
+    out = drive_modal([key("RET")])
+    assert out["light_mode"] is False, "an instanced collection must not switch to linked clones"
+    assert out["props"]["source_polygons"] == 6, out["props"]["source_polygons"]
+    assert out["cache_sizes"] == [8, 8], out["cache_sizes"]
+    copies = [o for o in clones() if o.type == "MESH"]
+    assert copies and all(o.data is not src.data for o in copies), "the mesh is copied in full"
 
 
 def test_light_mode_threshold_off():
@@ -856,6 +888,7 @@ TESTS = [
     test_replace_is_not_remembered,
     test_reedit_all_locked_is_refused,
     test_reedit_follows_empty_axis_not_spin,
+    test_heavy_instance_keeps_full_copies,
     test_unregister_is_clean,
 ]
 
