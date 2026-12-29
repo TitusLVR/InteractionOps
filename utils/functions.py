@@ -295,6 +295,17 @@ def uv_visual_cursor():
         print("VisualCursorUV: requires a mesh in edit mode")
 
 
+def uv_snap_cursor_selected():
+    """ESC in the UV editor: 2D cursor to selected. The dictionary lookup for
+    the image editor ignores the object mode, so this also gets called in
+    object mode, with no UV map or on a render result, where the operator's
+    poll fails; do nothing there."""
+    if bpy.ops.uv.snap_cursor.poll():
+        bpy.ops.uv.snap_cursor(target="SELECTED")
+    else:
+        print("UV snap cursor: requires a mesh with UVs in edit mode")
+
+
 def mesh_select_mode(type):
     if bpy.context.mode == "OBJECT":
         object_mode_switch("EDIT")

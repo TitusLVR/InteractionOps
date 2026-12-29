@@ -13,6 +13,7 @@ from .functions import (
     uv_select_mode,
     uv_sync_toggle,
     uv_visual_cursor,
+    uv_snap_cursor_selected,
     set_display_mode,
     curve_subdivide,
     curve_spline_type,
@@ -698,7 +699,7 @@ class IOPS_Dict:
                         "NONE": lambda: uv_sync_toggle(),
                     },
                     "ESC": {
-                        "NONE": lambda: bpy.ops.uv.snap_cursor(target="SELECTED"),
+                        "NONE": lambda: uv_snap_cursor_selected(),
                     },
                 },
                 "EDGE": {
@@ -718,7 +719,7 @@ class IOPS_Dict:
                         "NONE": lambda: uv_sync_toggle(),
                     },
                     "ESC": {
-                        "NONE": lambda: bpy.ops.uv.snap_cursor(target="SELECTED"),
+                        "NONE": lambda: uv_snap_cursor_selected(),
                     },
                 },
                 "FACE": {
@@ -758,7 +759,7 @@ class IOPS_Dict:
                         "NONE": lambda: uv_sync_toggle(),
                     },
                     "ESC": {
-                        "NONE": lambda: bpy.ops.uv.snap_cursor(target="SELECTED"),
+                        "NONE": lambda: uv_snap_cursor_selected(),
                     },
                 },
                 "UV_EDGE": {
@@ -795,7 +796,7 @@ class IOPS_Dict:
                         "NONE": lambda: uv_sync_toggle(),
                     },
                     "ESC": {
-                        "NONE": lambda: bpy.ops.uv.snap_cursor(target="SELECTED"),
+                        "NONE": lambda: uv_snap_cursor_selected(),
                     },
                 },
                 "UV_ISLAND": {
@@ -815,7 +816,7 @@ class IOPS_Dict:
                         "NONE": lambda: uv_sync_toggle(),
                     },
                     "ESC": {
-                        "NONE": lambda: bpy.ops.uv.snap_cursor(target="SELECTED"),
+                        "NONE": lambda: uv_snap_cursor_selected(),
                     },
                 },
             },
