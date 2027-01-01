@@ -30,8 +30,7 @@ from ..ui.draw.theme import get_theme
 from ..ui.hud import HUDOverlay, HUDParam, capture_event
 from ..ui.hud.more import build_help
 from ..ui.hud import text as hud_text
-from ..utils.vert_fuse_core import (fuse_candidates, MERGE_POSITIONS, TOL,
-                                    EPS)
+from ..utils.vert_fuse_core import fuse_candidates, MERGE_POSITIONS, TOL
 
 
 # One color per candidate, cycled by candidate index. Deliberately not
@@ -55,6 +54,10 @@ GHOST_DASHES = 9
 # arbitrary geometry.
 TOL_MIN = 1e-6
 TOL_MAX = 1.0
+
+# Two verts whose projections on one target edge are closer than this fuse
+# into the same point of it.
+SAME_SPOT = 1e-6
 
 # Draw handles registered by any live instance of this operator. A
 # blinker/addon reload can free the operator RNA while its handlers are
@@ -878,80 +881,53 @@ class IOPS_OT_mesh_vert_fuse(bpy.types.Operator):
         the same index spaces the Candidates were computed from
         (``candidate.vert_index`` / ``.edge_index`` index into them).
 
-        Handles split chaining: an earlier candidate may have already
-        split this candidate's target edge, so the recorded original
-        edge is no longer the piece the vert projects onto. A map
-        ``edge_index -> [live sub-edges]`` tracks every split; the vert
-        is re-projected over the live pieces and fuses into the one
-        whose interior actually contains its projection.
+        Each target edge is kept as a row of ``[t, BMVert]``: its two
+        ends and the verts fused into it so far, by their parameter on
+        the edge as it was. Rows hold verts, not edges, because a weld
+        frees the edges of the vert it removes, and the original
+        parameter says which piece a later vert belongs to however much
+        the earlier fuses bent the edge. Each vert ends up exactly at its
+        previewed merge point; only two verts with the same projection
+        become one vert, at the merge point of the first.
 
         Returns the ``set`` of surviving ``BMVert`` -- callers select
         these as the operator's resulting selection.
         """
         merge = dict(MERGE_POSITIONS)[self.merge_position]
-        sub_edges = {}
+        rows, lengths = {}, {}
+        for c in candidates:
+            if c.edge_index not in rows:
+                e = edges[c.edge_index]
+                rows[c.edge_index] = [[0.0, e.verts[0]], [1.0, e.verts[1]]]
+                lengths[c.edge_index] = e.calc_length()
         result = set()
         for c in candidates:
             v = verts[c.vert_index]
             if not v.is_valid:
                 continue
-            pieces = sub_edges.setdefault(c.edge_index,
-                                          [edges[c.edge_index]])
-            target = self._resolve_sub_edge(pieces, tuple(v.co),
-                                            self.tolerance)
-            if target is None:
+            row = rows[c.edge_index]
+            same = next((w for t, w in row[1:-1]
+                         if abs(t - c.t) * lengths[c.edge_index] < SAME_SPOT),
+                        None)
+            if same is not None:
+                if same is not v:
+                    for slot in (slot for r in rows.values() for slot in r):
+                        if slot[1] is v:
+                            slot[1] = same
+                    bmesh.ops.pointmerge(bm, verts=[same, v],
+                                         merge_co=same.co.copy())
                 continue
-            edge, t, proj = target
-            new_edge, new_vert = bmesh.utils.edge_split(
-                edge, edge.verts[0], t)
-            # `edge` stays in `pieces` as one half of the split; the
-            # other half joins it.
-            pieces.append(new_edge)
-            if not v.is_valid or not new_vert.is_valid or v is new_vert:
-                # Can't-happen-in-practice guard (edge_split doesn't
-                # invalidate `v`) -- but if it ever trips, the split
-                # already ran and its stray vert stays on the target
-                # edge inside this operator's undo step.
-                continue
-            merge_co = Vector(merge(tuple(v.co), proj))
+            k = next(k for k, (t, _w) in enumerate(row) if t > c.t)
+            (t0, a), (t1, b) = row[k - 1], row[k]
+            edge = bm.edges.get((a, b)) if a is not b else None
+            if edge is None:
+                continue  # an earlier fuse closed this piece up
+            _, new_vert = bmesh.utils.edge_split(
+                edge, a, (c.t - t0) / (t1 - t0))
+            merge_co = Vector(merge(tuple(v.co), c.proj))
+            # The first vert is the one that stays.
             bmesh.ops.pointmerge(bm, verts=[v, new_vert],
                                  merge_co=merge_co)
-            survivor = v if v.is_valid else new_vert
-            if survivor.is_valid:
-                result.add(survivor)
+            row.insert(k, [c.t, v])
+            result.add(v)
         return {v for v in result if v.is_valid}
-
-    @staticmethod
-    def _resolve_sub_edge(pieces, p, tol):
-        """``(edge, t, proj)`` for the live sub-edge whose interior
-        contains ``p``'s projection (nearest wins), or ``None`` when no
-        piece qualifies any more (an earlier merge landed exactly on
-        this vert's projection, or the pieces got freed).
-
-        Re-checks ``tol``: an earlier VERT/MID fuse can bend pieces of
-        this same original edge, and a weld beyond tolerance would land
-        visibly off the previewed ghost -- skip instead."""
-        best = None
-        for e in pieces:
-            if not e.is_valid:
-                continue
-            a = e.verts[0].co
-            b = e.verts[1].co
-            d = b - a
-            dd = d.dot(d)
-            if dd < EPS * EPS:
-                continue
-            t = (Vector(p) - a).dot(d) / dd
-            if t <= 0.0 or t >= 1.0:
-                continue
-            proj = a + d * t
-            if (proj - a).length <= EPS or (proj - b).length <= EPS:
-                continue
-            gap = (Vector(p) - proj).length
-            if gap > tol:
-                continue
-            if best is None or gap < best[3]:
-                best = (e, t, tuple(proj), gap)
-        if best is None:
-            return None
-        return best[0], best[1], best[2]
