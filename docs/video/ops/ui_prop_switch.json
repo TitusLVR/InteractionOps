@@ -15,7 +15,7 @@
    "title": "Scroll through the selection",
    "text": "The wheel hands the active role to the next part, and the selection stays as it is. The name is at the top left.",
    "keys": [
-    "Ctrl + Alt + Win + Wheel"
+    "Ctrl + Alt + Wheel"
    ]
   },
   {
@@ -23,7 +23,7 @@
    "title": "The other way",
    "text": "One step back, to the pin in the elbow. Small and buried parts need no click.",
    "keys": [
-    "Ctrl + Alt + Win + Wheel"
+    "Ctrl + Alt + Wheel"
    ]
   },
   {

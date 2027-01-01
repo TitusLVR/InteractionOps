@@ -57,9 +57,7 @@ def scene(rec):
 
 
 def scroll(rec, up=True):
-    rec.mods["oskey"] = True
-    yield from rec.wheel(1, up=up, ctrl=True, alt=True, label="Ctrl + Alt + Win + Wheel", every=0.5, after=0.3)
-    rec.mods["oskey"] = False
+    yield from rec.wheel(1, up=up, ctrl=True, alt=True, label="Ctrl + Alt + Wheel", every=0.5, after=0.3)
 
 
 def turn(rec, pivot, degrees, seconds):
@@ -83,11 +81,11 @@ def play(rec):
     yield from rec.wait(0.5)
     yield from rec.rmb(after=0.4)
     rec.step("Scroll through the selection", "The wheel hands the active role to the next part, and the selection stays as "
-             "it is. The name is at the top left.", ["Ctrl + Alt + Win + Wheel"])
+             "it is. The name is at the top left.", ["Ctrl + Alt + Wheel"])
     for _ in range(3):
         yield from scroll(rec)
     rec.step("The other way", "One step back, to the pin in the elbow. Small and buried parts need no click.",
-             ["Ctrl + Alt + Win + Wheel"])
+             ["Ctrl + Alt + Wheel"])
     yield from scroll(rec, up=False)
     yield from rec.wait(0.6)
     rec.step("Now it turns in the joint", "The same rotation, this time around the elbow pin.", ["R", "Y"])
