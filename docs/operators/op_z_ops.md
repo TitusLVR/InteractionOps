@@ -13,7 +13,7 @@ A set of small Edit Mode helpers (from the Zaloopok addon) for growing, shrinkin
 | **Select Bounded Loop** / **Ring** | Fill the gap between two selected edges on the same loop or ring |
 | **Connect** | Cut the selected edges in the middle and connect the new points (or use Blender's Subdivide with all its options) |
 | **Equalize** | Space the vertices of a selected edge chain evenly; closed chains become circles |
-| **Line Up** | Straighten a selected edge chain while keeping the original spacing ratios |
+| **Line Up** | Straighten a selected edge chain while keeping the original spacing ratios; a closed chain goes onto a circle the same way, and one that is already round stays in place |
 | **Put On** | With two faces selected, move the non-active face (and everything attached to it) onto the active face; an extra *Turn* angle rotates it in place |
 | **Mirror** | Copy the whole mesh to the other side of the selected face, mirrored across its plane; the face itself is removed and the seam is welded |
 | **Delete Selection** | Delete whatever is selected, according to the current select mode — also works on curves and armatures |

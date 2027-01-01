@@ -791,55 +791,104 @@ def arrange_edges(context, equalize):
     frags = mesh_frags(bm)
     for is_closed, chain in vert_chains(frags):
         if is_closed:
-            circularize(chain, equalize)
+            ring = chain[:-1]  # a closed chain ends with its first vertex again
+            if equalize:
+                equalize_ring(ring)
+            else:
+                line_up_ring(ring)
         else:
             string_along(chain, equalize)
     context.active_object.data.update()
     return {"FINISHED"}
 
 
-def circularize(ovs, equalize):
-    ovs = ovs[:-1]  # a closed chain ends with its first vertex again
+def loop_normal(cos, center):
+    """Normal of a closed loop, unnormalized; the loop runs counter-clockwise around it."""
+    nrm = mu.Vector()
+    for prev, co in zip(cos[-1:] + cos[:-1], cos):
+        nrm += (prev - center).cross(co - center)
+    return nrm
+
+
+def equalize_ring(ovs):
+    """Evenly spaced points on a circle around the average vertex."""
     n = len(ovs)
-    center = mu.Vector(
-        (
-            sum([v.co[0] for v in ovs]) / n,
-            sum([v.co[1] for v in ovs]) / n,
-            sum([v.co[2] for v in ovs]) / n,
-        )
-    )
+    center = sum((v.co for v in ovs), mu.Vector()) / n
     dists = [(v.co - center).magnitude for v in ovs]
-    avg_d = (max(dists) + min(dists)) * 0.5
-    crosses = []
+    nrm = loop_normal([v.co for v in ovs], center).normalized()
+    offset = -nrm.cross(nrm.cross(ovs[0].co - center))
+    offset.magnitude = (max(dists) + min(dists)) * 0.5
+    quat = mu.Quaternion(nrm, 2 * math.pi / n)
     for v in ovs:
-        pv = ovs[ovs.index(v) - 1]
-        crosses.append((pv.co - center).cross(v.co - center))
-    nrm = mu.Vector(
-        (
-            sum([a[0] for a in crosses]) / n,
-            sum([a[1] for a in crosses]) / n,
-            sum([a[2] for a in crosses]) / n,
-        )
-    ).normalized()
-    nrm2 = nrm.cross(ovs[0].co - center)
-    offset = -nrm.cross(nrm2)
-    offset.magnitude = avg_d
-    doublepi = 6.283185307179586
-    if equalize:
-        quats = [mu.Quaternion(nrm, doublepi / n)] * n
-    else:
-        if not avg_d:
-            quats = [mu.Quaternion((1.0, 0.0, 0.0, 0.0))] * n
-        else:
-            vecs = [ovs[(i + 1) % n].co - ovs[i].co for i in range(n)]
-            total = sum([vec.magnitude for vec in vecs])
-            quats = []
-            for vec in vecs:
-                a = doublepi * (vec.magnitude / total)
-                quats.append(mu.Quaternion(nrm, a))
-    for v, quat in zip(ovs, quats):
         v.co = center + offset
         offset.rotate(quat)
+
+
+def ring_angles(chords):
+    """Center angles of the polygon with these edge lengths whose corners are on one circle; None if there is none."""
+    longest = max(chords)
+    rest = sum(chords) - longest
+    if rest <= longest * (1 + 1e-6):
+        return None
+
+    def half(chord, x):  # x = 1 / diameter
+        return math.asin(min(chord * x, 1.0))
+
+    # Above 0 when x is too large. The center is outside the polygon when even the
+    # smallest circle leaves the angles short of a full turn: then the longest edge
+    # spans all the others.
+    k = chords.index(longest)
+    outside = sum(half(c, 1 / longest) for c in chords) < math.pi
+
+    def excess(x):
+        others = sum(half(c, x) for i, c in enumerate(chords) if i != k)
+        return others - half(longest, x) if outside else others + half(longest, x) - math.pi
+
+    # Outside, excess starts at 0 and above it, and ends below it
+    low, high = 0.0, 1 / longest
+    for _ in range(100):
+        x = (low + high) / 2
+        if (excess(x) > 0) == outside:
+            low = x
+        else:
+            high = x
+    angles = [2 * half(c, x) for c in chords]
+    if outside:
+        angles[k] = 2 * math.pi - (sum(angles) - angles[k])
+    return angles
+
+
+def line_up_ring(ovs):
+    """Put a closed loop on a circle, with the ratios of its edge lengths kept.
+
+    The circle is fitted onto the loop as a whole, with the average vertex in
+    place. So a loop that is on a circle stays where it is, however its vertices
+    are spaced, and a second run changes nothing.
+    """
+    n = len(ovs)
+    cos = [v.co.copy() for v in ovs]
+    center = sum(cos, mu.Vector()) / n
+    angles = ring_angles([(cos[(i + 1) % n] - cos[i]).magnitude for i in range(n)])
+    nrm = loop_normal(cos, center)
+    if angles is None or not nrm.magnitude:
+        return  # no area
+    nrm.normalize()
+    axis_x = nrm.orthogonal().normalized()
+    axis_y = nrm.cross(axis_x)
+
+    # In the plane of the loop, as complex numbers: turn and scale of the unit
+    # circle that bring it closest to the vertices
+    ring, angle = [], 0.0
+    for a in angles:
+        ring.append(complex(math.cos(angle), math.sin(angle)))
+        angle += a
+    middle = sum(ring) / n
+    ring = [p - middle for p in ring]
+    flat = [complex((co - center).dot(axis_x), (co - center).dot(axis_y)) for co in cos]
+    fit = sum(p.conjugate() * q for p, q in zip(ring, flat)) / sum(abs(p) ** 2 for p in ring)
+    for v, p in zip(ovs, ring):
+        p *= fit
+        v.co = center + axis_x * p.real + axis_y * p.imag
 
 
 def string_along(ovs, equalize):

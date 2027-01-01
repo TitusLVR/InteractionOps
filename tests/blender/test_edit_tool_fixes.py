@@ -130,6 +130,64 @@ def test_equalized_loop_is_a_circle_and_then_stays():
     assert moved(obj, cos) < 1e-5, moved(obj, cos)
 
 
+UNEVEN = [0.0, 0.3, 0.8, 1.7, 2.9, 3.3, 4.6, 5.5]
+
+
+def gaps(points):
+    return [(b - a).length for a, b in zip(points, points[1:] + points[:1])]
+
+
+def line_up(obj, runs=1):
+    for _ in range(runs):
+        assert bpy.ops.iops.z_line_up_edges() == {'FINISHED'}
+    return [v.co.copy() for v in edit_bm(obj).verts]
+
+
+def test_line_up_leaves_any_circle_in_place():
+    dense = [0.05 * i for i in range(20)] + [2.5, 4.0]
+    half = [math.pi * i / 9 for i in range(10)]         # the closing edge is the diameter
+    less = [0.9 * math.pi * i / 9 for i in range(10)]   # the center is outside the loop
+    for angles in (UNEVEN, dense, half, less, [-a for a in UNEVEN]):
+        obj, points = ring(angles)
+        line_up(obj, 20)
+        assert moved(obj, points) < 1e-4, (angles, moved(obj, points))
+
+
+def test_line_up_makes_a_circle_with_the_same_spacing():
+    obj, _ = ring(UNEVEN)
+    start = []
+    for i, v in enumerate(edit_bm(obj).verts):
+        v.co += Vector((0.15 * math.sin(5 * i), 0.12 * math.cos(3 * i), 0.1 * math.sin(7 * i)))
+        start.append(v.co.copy())
+    cos = line_up(obj)
+    # a circle: one plane, one distance from the center
+    nrm = (cos[2] - cos[0]).cross(cos[5] - cos[0]).normalized()
+    assert max(abs((c - cos[0]).dot(nrm)) for c in cos) < 1e-5
+    a, b = cos[2] - cos[0], cos[5] - cos[0]
+    n = a.cross(b)
+    center = cos[0] + (n.cross(a) * b.length_squared + b.cross(n) * a.length_squared) / (2 * n.length_squared)
+    radii = [(c - center).length for c in cos]
+    assert max(radii) - min(radii) < 1e-4, radii
+    assert abs(radii[0] - 2.0) < 0.2, radii[0]
+    # the spacing keeps its ratios, the loop keeps its place
+    ratios = [new / old for new, old in zip(gaps(cos), gaps(start))]
+    assert max(ratios) / min(ratios) < 1.0001, ratios
+    assert (sum(cos, Vector()) - sum(start, Vector())).length / len(cos) < 1e-5
+    assert max((c - s).length for c, s in zip(cos, start)) < 0.5
+    # no drift on the next runs
+    line_up(obj, 20)
+    assert moved(obj, cos) < 1e-4, moved(obj, cos)
+
+
+def test_line_up_on_a_loop_without_area_changes_nothing():
+    points = [(0.0, 0.0, 0.0), (1.0, 0.0, 0.0), (3.0, 0.0, 0.0), (2.0, 0.0, 0.0)]
+    obj, bm = edit_mesh(points, edges=[(0, 1), (1, 2), (2, 3), (3, 0)], mode="EDGE")
+    for e in bm.edges:
+        e.select_set(True)
+    line_up(obj)
+    assert moved(obj, [Vector(p) for p in points]) < 1e-6
+
+
 def test_open_chains_as_before():
     points = [(0.0, 0.0, 0.0), (1.0, 1.0, 0.0), (2.0, 1.0, 0.0), (6.0, 0.0, 0.0)]
     for op, xs in ((bpy.ops.iops.z_eq_edges, (0.0, 2.0, 4.0, 6.0)), (bpy.ops.iops.z_line_up_edges, None)):
@@ -235,6 +293,9 @@ def test_no_active_face_is_reported():
 TESTS = [
     test_even_circle_stays_in_place,
     test_equalized_loop_is_a_circle_and_then_stays,
+    test_line_up_leaves_any_circle_in_place,
+    test_line_up_makes_a_circle_with_the_same_spacing,
+    test_line_up_on_a_loop_without_area_changes_nothing,
     test_open_chains_as_before,
     test_fill_stops_at_selected_faces,
     test_fill_stops_at_sharp_edges,
