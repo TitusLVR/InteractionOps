@@ -62,9 +62,17 @@ class IOPS_OT_Easy_Mod_Shwarp(bpy.types.Operator):
             and len(context.view_layer.objects.selected) >= 2
         )
 
+    def _move_up(self, ob, mod, index):
+        """Move `mod` up to `index`, or as far as the modifiers above let it."""
+        for i in range(ob.modifiers.find(mod.name), index, -1):
+            try:
+                ob.modifiers.move(i, i - 1)
+            except RuntimeError as e:
+                self.report({"WARNING"}, f"{ob.name}: {mod.name} stays lower in the stack: {e}")
+                break
+
     def execute(self, context):
         target = context.active_object
-        ctx = bpy.context.copy()
         objs = []
 
         for ob in context.view_layer.objects.selected:
@@ -78,16 +86,15 @@ class IOPS_OT_Easy_Mod_Shwarp(bpy.types.Operator):
                     self.shwarp_use_vg = False
                     self.transfer_normals = False
 
-                if ob.modifiers:
-                    mod_list = ob.modifiers.keys()
-                    active_idx = mod_list.index(ob.modifiers.active.name)
-                    print("Active mod:", ob.modifiers.active.name)
-
-                # Context copy
-                ctx["object"] = ob
-                ctx["active_object"] = ob
-                ctx["selected_objects"] = [ob]
-                ctx["selected_editable_objects"] = [ob]
+                # Place in the stack; None: at the end (also when no modifier is active)
+                active = ob.modifiers.active
+                location = None
+                if self.stack_location == "First":
+                    location = 0
+                elif active and self.stack_location == "Before Active":
+                    location = ob.modifiers.find(active.name)
+                elif active and self.stack_location == "After Active":
+                    location = ob.modifiers.find(active.name) + 1
 
                 if "iOps Shwarp" in ob.modifiers.keys():
                     continue
@@ -109,30 +116,8 @@ class IOPS_OT_Easy_Mod_Shwarp(bpy.types.Operator):
                     if self.shwarp_use_vg and ob.vertex_groups:
                         mod.vertex_group = ob.vertex_groups[0].name
 
-                    # Logic to move modifier around
-                    if self.stack_location in {"First", "Last"}:
-                        count = len(ob.modifiers) - 1
-                    elif self.stack_location == "Before Active":
-                        count = len(ob.modifiers) - 1 - active_idx
-                    elif self.stack_location == "After Active":
-                        count = len(ob.modifiers) - 2 - active_idx
-
-                    print("Starting moves:", count)
-
-                    while count > 0:
-                        if self.stack_location in {
-                            "First",
-                            "Before Active",
-                            "After Active",
-                        }:
-                            with context.temp_override(**ctx):
-                                bpy.ops.object.modifier_move_down(
-                                    modifier="iOps Shwarp"
-                                )
-                        else:
-                            break
-                        count -= 1
-                        print("Active mod:", ob.modifiers.active.name, count)
+                    if location is not None:
+                        self._move_up(ob, mod, location)
 
                 # Best settings for default Z projection, will use first group for snapping
                 if self.shwarp_method == "PROJECT":
@@ -153,6 +138,8 @@ class IOPS_OT_Easy_Mod_Shwarp(bpy.types.Operator):
                         mod.loop_mapping = "POLYINTERP_NEAREST"
                         if self.shwarp_use_vg and ob.vertex_groups:
                             mod.vertex_group = ob.vertex_groups[0].name
+                        # Right behind the Shrinkwrap
+                        self._move_up(ob, mod, ob.modifiers.find("iOps Shwarp") + 1)
                     else:
                         continue
 

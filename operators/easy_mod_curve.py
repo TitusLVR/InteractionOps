@@ -61,12 +61,17 @@ class IOPS_OT_Easy_Mod_Curve(bpy.types.Operator):
             len(context.view_layer.objects.selected) == 1
             and context.active_object.type == "MESH"
         ):
+            result = {"CANCELLED"}
             for mod in bpy.context.active_object.modifiers:
                 if mod.type == "CURVE":
                     bpy.ops.object.select_all(action="DESELECT")
                     mod.object.select_set(True)
                     context.view_layer.objects.active = mod.object
                     self.report({"INFO"}, "Curve Modifer - Object selected.")
+                    result = {"FINISHED"}
+            if result == {"CANCELLED"}:
+                self.report({"WARNING"}, "No Curve modifier on the mesh")
+            return result
 
         if len(context.view_layer.objects.selected) == 2:
             obj = None
@@ -106,35 +111,15 @@ class IOPS_OT_Easy_Mod_Curve(bpy.types.Operator):
                     bpy.ops.object.select_all(action="DESELECT")
                     obj.location = curve.location
 
-                if obj.modifiers:
-                    if self.Replace_Curve_Modifier:
-                        for mod in obj.modifiers:
-                            if mod.type == "CURVE":
-                                mod.object = curve
-                                mod.deform_axis = self.curve_modifier_axis
-                                curve.select_set(True)
-                                obj.select_set(True)
-                                context.view_layer.objects.active = obj
-                                self.report({"INFO"}, "Curve Modifier Replaced")
-                    else:
-                        mod = obj.modifiers.new("iOps Curve", type="CURVE")
+                curve_mods = [mod for mod in obj.modifiers if mod.type == "CURVE"]
+                if curve_mods and self.Replace_Curve_Modifier:
+                    for mod in curve_mods:
                         mod.object = curve
                         mod.deform_axis = self.curve_modifier_axis
-                        curve.select_set(True)
-                        obj.select_set(True)
-                        context.view_layer.objects.active = obj
-                        self.report(
-                            {"INFO"}, "New Curve Modifier added and curve object picked"
-                        )
-
-                    if self.find_array_and_set_curve_fit:
-                        for mod in obj.modifiers:
-                            if mod.type == "ARRAY":
-                                mod.fit_type = "FIT_CURVE"
-                                mod.curve = curve
-                                self.report(
-                                    {"INFO"}, "Array modifier found and curve setted"
-                                )
+                    curve.select_set(True)
+                    obj.select_set(True)
+                    context.view_layer.objects.active = obj
+                    self.report({"INFO"}, "Curve Modifier Replaced")
                 else:
                     mod = obj.modifiers.new("iOps Curve", type="CURVE")
                     mod.object = curve
@@ -145,6 +130,15 @@ class IOPS_OT_Easy_Mod_Curve(bpy.types.Operator):
                     self.report(
                         {"INFO"}, "New Curve Modifier added and curve object picked"
                     )
-            else:
-                self.report({"WARNING"}, "Mesh or Curve missing!!!")
-        return {"FINISHED"}
+
+                if self.find_array_and_set_curve_fit:
+                    for mod in obj.modifiers:
+                        if mod.type == "ARRAY":
+                            mod.fit_type = "FIT_CURVE"
+                            mod.curve = curve
+                            self.report(
+                                {"INFO"}, "Array modifier found and curve setted"
+                            )
+                return {"FINISHED"}
+        self.report({"WARNING"}, "Mesh or Curve missing!!!")
+        return {"CANCELLED"}

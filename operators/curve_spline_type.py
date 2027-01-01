@@ -26,10 +26,21 @@ class IOPS_OT_CurveSplineType(bpy.types.Operator):
             and context.view_layer.objects.active.mode == "EDIT"
         )
 
-    def get_curve_active_spline_type(self, context):
-        curve = context.view_layer.objects.active.data
-        active_spline_type = curve.splines.active.type
-        return active_spline_type
+    def get_selected_spline_type(self, context):
+        """Type of the splines with selected points, the ones that get converted; "Mixed" for several types."""
+        types = set()
+        for ob in context.objects_in_mode_unique_data:
+            for spline in ob.data.splines:
+                if spline.type == "BEZIER":
+                    selected = any(p.select_control_point or p.select_left_handle or p.select_right_handle
+                                   for p in spline.bezier_points)
+                else:
+                    selected = any(p.select for p in spline.points)
+                if selected:
+                    types.add(spline.type)
+        if len(types) > 1:
+            return "Mixed"
+        return types.pop() if types else "-"
 
     def execute(self, context):
         bpy.ops.curve.spline_type_set(type=self.spl_type, use_handles=self.handles)
@@ -116,7 +127,7 @@ class IOPS_OT_CurveSplineType(bpy.types.Operator):
 
         self.handles = False
         self.spl_type = "POLY"
-        self.curv_spline_type = self.get_curve_active_spline_type(context)
+        self.curv_spline_type = self.get_selected_spline_type(context)
 
         self._build_overlays(context.region)
         self._last_event = capture_event(event, getattr(self, "_last_event", None))

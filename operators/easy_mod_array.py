@@ -30,6 +30,13 @@ class IOPS_OT_Easy_Mod_Array_Caps(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def modal(self, context, event):
+        try:
+            return self._modal(context, event)
+        except Exception:
+            safe_handler_remove(self._handle_iops_text, bpy.types.SpaceView3D, "WINDOW")
+            raise
+
+    def _modal(self, context, event):
         context.area.tag_redraw()
         self._last_event = capture_event(event, getattr(self, "_last_event", None))
         try:
@@ -54,13 +61,11 @@ class IOPS_OT_Easy_Mod_Array_Caps(bpy.types.Operator):
         mid_obj_dim = self.mid_obj_dim
         curve = self.curve
         cap_objs = self.cap_objs
-        if len(cap_objs) == 1:
-            end_obj = self.cap_objs[0]
-            end_obj.name = mid_obj.name + "_END_CAP"
-        else:
-            start_obj = self.cap_objs[0]
-            end_obj = self.cap_objs[1]
-            start_obj.name = mid_obj.name + "_START_CAP"
+        # A single cap is the start cap
+        start_obj = cap_objs[0]
+        end_obj = cap_objs[1] if len(cap_objs) > 1 else None
+        start_obj.name = mid_obj.name + "_START_CAP"
+        if end_obj:
             end_obj.name = mid_obj.name + "_END_CAP"
 
         # bpy.ops.object.select_all(action='DESELECT')
@@ -101,12 +106,13 @@ class IOPS_OT_Easy_Mod_Array_Caps(bpy.types.Operator):
             cursor.location[0] -= mid_obj_dim[0]
             bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
             # Set X end
-            bpy.ops.object.select_all(action="DESELECT")
-            bpy.data.objects[end_obj.name].select_set(True)
-            bpy.context.view_layer.objects.active = end_obj
-            cursor.location = mid_obj_loc
-            cursor.location[0] += mid_obj_dim[0]
-            bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+            if end_obj:
+                bpy.ops.object.select_all(action="DESELECT")
+                bpy.data.objects[end_obj.name].select_set(True)
+                bpy.context.view_layer.objects.active = end_obj
+                cursor.location = mid_obj_loc
+                cursor.location[0] += mid_obj_dim[0]
+                bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
 
             bpy.ops.object.select_all(action="DESELECT")
             bpy.data.objects[start_obj.name].select_set(True)
@@ -122,12 +128,13 @@ class IOPS_OT_Easy_Mod_Array_Caps(bpy.types.Operator):
             cursor.location[1] -= mid_obj_dim[1]
             bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
             # Set Y end
-            bpy.ops.object.select_all(action="DESELECT")
-            bpy.data.objects[end_obj.name].select_set(True)
-            bpy.context.view_layer.objects.active = end_obj
-            cursor.location = mid_obj_loc
-            cursor.location[1] += mid_obj_dim[1]
-            bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+            if end_obj:
+                bpy.ops.object.select_all(action="DESELECT")
+                bpy.data.objects[end_obj.name].select_set(True)
+                bpy.context.view_layer.objects.active = end_obj
+                cursor.location = mid_obj_loc
+                cursor.location[1] += mid_obj_dim[1]
+                bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
 
             bpy.ops.object.select_all(action="DESELECT")
             bpy.data.objects[start_obj.name].select_set(True)
@@ -143,12 +150,13 @@ class IOPS_OT_Easy_Mod_Array_Caps(bpy.types.Operator):
             cursor.location[2] += mid_obj_dim[2]
             bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
             # Set Z end
-            bpy.ops.object.select_all(action="DESELECT")
-            bpy.data.objects[end_obj.name].select_set(True)
-            bpy.context.view_layer.objects.active = end_obj
-            cursor.location = mid_obj_loc
-            cursor.location[2] -= mid_obj_dim[2]
-            bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
+            if end_obj:
+                bpy.ops.object.select_all(action="DESELECT")
+                bpy.data.objects[end_obj.name].select_set(True)
+                bpy.context.view_layer.objects.active = end_obj
+                cursor.location = mid_obj_loc
+                cursor.location[2] -= mid_obj_dim[2]
+                bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
 
             bpy.ops.object.select_all(action="DESELECT")
             bpy.data.objects[start_obj.name].select_set(True)
@@ -164,28 +172,27 @@ class IOPS_OT_Easy_Mod_Array_Caps(bpy.types.Operator):
                 mid_obj.modifiers.remove(arr_mod)
             else:
                 arr_mod = mid_obj.modifiers.new("CappedArray", type="ARRAY")
-                if len(cap_objs) == 1:
-                    arr_mod.end_cap = end_obj
-                else:
-                    arr_mod.start_cap = start_obj
-                    arr_mod.end_cap = end_obj
+                arr_mod.start_cap = start_obj
+                arr_mod.end_cap = end_obj
 
         elif event.type in {"NUMPAD_MINUS"} and event.value == "PRESS":
-            bpy.ops.object.select_all(action="DESELECT")
-            bpy.data.objects[mid_obj.name].select_set(True)
-            bpy.context.view_layer.objects.active = mid_obj
             arr_mod = mid_obj.modifiers.get("CappedArray")
-            if arr_mod.count > 1:
-                arr_mod.count -= 1
-            self.report({"INFO"}, event.type)
+            if arr_mod:
+                bpy.ops.object.select_all(action="DESELECT")
+                bpy.data.objects[mid_obj.name].select_set(True)
+                bpy.context.view_layer.objects.active = mid_obj
+                if arr_mod.count > 1:
+                    arr_mod.count -= 1
+                self.report({"INFO"}, event.type)
 
         elif event.type in {"NUMPAD_PLUS"} and event.value == "PRESS":
-            bpy.ops.object.select_all(action="DESELECT")
-            bpy.data.objects[mid_obj.name].select_set(True)
-            bpy.context.view_layer.objects.active = mid_obj
             arr_mod = mid_obj.modifiers.get("CappedArray")
-            arr_mod.count += 1
-            self.report({"INFO"}, event.type)
+            if arr_mod:
+                bpy.ops.object.select_all(action="DESELECT")
+                bpy.data.objects[mid_obj.name].select_set(True)
+                bpy.context.view_layer.objects.active = mid_obj
+                arr_mod.count += 1
+                self.report({"INFO"}, event.type)
 
         elif event.type in {"C"} and event.value == "PRESS":
             if curve:
@@ -273,6 +280,10 @@ class IOPS_OT_Easy_Mod_Array_Caps(bpy.types.Operator):
                             self.cap_objs.append(ob)
                         if ob.type == "CURVE":
                             self.curve_obj.append(ob)
+
+                if not self.cap_objs:
+                    self.report({"WARNING"}, "No cap selected: one or two meshes besides the active one")
+                    return {"CANCELLED"}
 
                 print("ActiveObj: ", self.mid_obj)
                 print("CapsObjs: ", self.cap_objs)
@@ -419,16 +430,20 @@ class IOPS_OT_Easy_Mod_Array_Curve(bpy.types.Operator):
 
                     bpy.ops.object.select_all(action="DESELECT")
                     obj.location = curve.location
+            else:
+                self.report({"WARNING"}, "Select one mesh and one curve")
+                return {"CANCELLED"}
 
-            if obj.modifiers:
-                for mod in reversed(obj.modifiers):
-                    if mod.type == "ARRAY" and self.use_array_fit_curve:
+            arrays = [mod for mod in obj.modifiers if mod.type == "ARRAY"]
+            if arrays:
+                if self.use_array_fit_curve:
+                    for mod in arrays:
                         mod.fit_type = "FIT_CURVE"
                         mod.curve = curve
-                        self.report({"INFO"}, "Array Modifier - Curve picked.")
-
+                    self.report({"INFO"}, "Array Modifier - Curve picked.")
             else:
                 mod = obj.modifiers.new("iOps Array", type="ARRAY")
+                arrays = [mod]
                 if self.use_array_fit_curve:
                     mod.fit_type = "FIT_CURVE"
                     mod.curve = curve
@@ -439,21 +454,27 @@ class IOPS_OT_Easy_Mod_Array_Curve(bpy.types.Operator):
                 else:
                     mod.use_merge_vertices = False
                     self.report({"INFO"}, "iOps Array - Merge disabled.")
+                self.report({"INFO"}, "Array Modifier added and wired.")
 
-                if self.add_curve_mod:
+            if self.add_curve_mod:
+                # Only a Curve modifier behind the array bends the whole array
+                after = obj.modifiers.find(arrays[-1].name)
+                mod_curve = next((mod for mod in obj.modifiers[after:] if mod.type == "CURVE"), None)
+                if mod_curve is None:
                     mod_curve = obj.modifiers.new("iOps Curve", type="CURVE")
-                    mod_curve.object = curve
-                    mod_curve.deform_axis = self.curve_modifier_axis
                     mod_curve.show_in_editmode = True
                     mod_curve.show_on_cage = True
+                mod_curve.object = curve
+                mod_curve.deform_axis = self.curve_modifier_axis
 
-                    self.report(
-                        {"INFO"}, "Curve Modifier added and curve object picked."
-                    )
-                self.report({"INFO"}, "Array Modifier added and wired.")
+                self.report(
+                    {"INFO"}, "Curve Modifier set and curve object picked."
+                )
 
             obj.select_set(True)
             curve.select_set(True)
             context.view_layer.objects.active = obj
+            return {"FINISHED"}
 
-        return {"FINISHED"}
+        self.report({"WARNING"}, "Select a mesh and a curve, or one mesh with an Array fitted to a curve")
+        return {"CANCELLED"}
