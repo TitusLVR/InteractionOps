@@ -910,8 +910,8 @@ class IOPS_OT_edge_slide(bpy.types.Operator):
     def _snap_width(self, k, owners=None):
         """The width at which the new loop passes through snap candidate ``k``, or None.
 
-        The first of ``owners`` (by default every band holding the candidate, in
-        build order) whose loop reaches it gives the width, signed so that its chain
+        The first chain of ``owners`` (by default every band holding the candidate, in
+        build order) whose loop reaches it gives the width, signed so that the chain
         is cut on the candidate's side.
         """
         owners = tuple(self._snap_owners[k] if owners is None else owners)
@@ -927,9 +927,15 @@ class IOPS_OT_edge_slide(bpy.types.Operator):
         return width if side == stored else -width
 
     def _reach(self, k, owners):
-        """(width, chain index, side) of the first of ``owners`` whose loop reaches candidate ``k``, or None."""
+        """(width, chain index, side) of the first chain of ``owners`` whose loop reaches candidate ``k``, or None.
+
+        Round a closed body both sides of a chain can reach it: the shorter way counts.
+        """
         v = self._snap_verts[k]
-        for i, side in owners:
+        best = None
+        for i, side in owners:  # the sides of one chain follow each other
+            if best is not None and best[1] != i:
+                break
             build, slider = self._sides[i][side]
             if not self._destructive_for(build):
                 target = bridge.snap_target(build, v)
@@ -939,8 +945,8 @@ class IOPS_OT_edge_slide(bpy.types.Operator):
                     width = slider.snap_width(target, **self._mode(build))
                 except _CHAIN_SKIPS:
                     continue
-                if width is not None:
-                    return width, i, side
+                if width is not None and (best is None or width < best[0]):
+                    best = width, i, side
                 continue
             # The destructive mode: the first relay leg whose loop reaches the vertex gives the width, past its start.
             try:
@@ -964,8 +970,10 @@ class IOPS_OT_edge_slide(bpy.types.Operator):
                 except _CHAIN_SKIPS:
                     continue
                 if width is not None and width <= span:
-                    return stage.offset + width, i, side
-        return None
+                    if best is None or stage.offset + width < best[0]:
+                        best = stage.offset + width, i, side
+                    break
+        return best
 
     # ------------------------------------------------------------------
     # Teardown, status and preview

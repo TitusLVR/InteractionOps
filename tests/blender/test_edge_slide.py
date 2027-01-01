@@ -1693,6 +1693,36 @@ def test_modal_ctrl_snap_measures_against_the_nearest_chain():
     op._finish(ctx)
 
 
+def _closed_body(n=8):
+    """An octagonal bar along x with capped ends: vertex n * r + j is corner j (y, z on a unit circle) at x = r.
+    The top edges 0 - n - 2n are selected; from there the faces run all the way round on both sides."""
+    points = [(float(r), math.sin(2 * math.pi * j / n), math.cos(2 * math.pi * j / n)) for r in range(3) for j in range(n)]
+    faces = [(n * r + j, n * r + (j + 1) % n, n * r + n + (j + 1) % n, n * r + n + j) for r in range(2) for j in range(n)]
+    bm = _mesh(points, [*faces, tuple(reversed(range(n))), tuple(range(2 * n, 3 * n))])
+    _select_chain(bm, [0, n, 2 * n])
+    return bm
+
+
+def test_modal_ctrl_snap_takes_the_short_way_round_a_closed_body():
+    obj = _edit_object(_closed_body(), chain=None)
+    op, ctx = _invoke(x=0, width=0.05)
+    op.chain_sides = "+"
+    step = 2.0 * math.sin(math.pi / 8)                   # one face of the bar
+    cos = [v.co.copy() for v in obj.data.vertices]
+    for destructive in (False, True):
+        op.use_destructive = destructive
+        widths = []
+        for j in (1, 3, 5, 7):                           # 1, 3, 3 and 1 faces down from the chain
+            op._mouse_world = lambda _ctx, _mouse, co=cos[8 + j]: co
+            op._modal(ctx, _move(10, ctrl=True))
+            assert _key(op._snap_co) == _key(cos[8 + j])
+            widths.append(op.width)
+        for got, want in zip(widths, (1, 3, 3, 1)):
+            _close(abs(got), want * step, 1e-5)
+        assert widths[0] * widths[1] > 0 > widths[0] * widths[2] and widths[2] * widths[3] > 0, widths
+    op._finish(ctx)
+
+
 def _top_view(lo=-2.0, hi=22.0, size=1200):
     """A stand-in top-down orthographic view: object x and y in [lo, hi] fill a ``size`` pixel square region.
 
@@ -4010,6 +4040,7 @@ TESTS = [
     test_modal_cursor_wrap_never_jumps_the_width,
     test_modal_ctrl_snap_and_release_reanchors,
     test_modal_ctrl_snap_measures_against_the_nearest_chain,
+    test_modal_ctrl_snap_takes_the_short_way_round_a_closed_body,
     test_modal_ctrl_snap_ranks_only_the_vertices_near_the_cursor,
     test_modal_f_flips_the_nearest_chain,
     test_modal_f_keeps_a_one_sided_chain,
