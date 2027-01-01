@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>iOps operator demos</title>
+<meta name="claude:search" content="Interactive demo videos for InteractionOps (iOps) Blender operators: Radial Array, Cursor Bisect, Hinge, Inset and Three Point Rotation. Each video plays beside a list of its steps; a click on a step jumps there and loops it, and a demo can play at half speed. Dark page in Blender interface colors. A sample of video documentation for a Blender add-on.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Colors: docs/stylesheets/extra.css */
+:root{color-scheme:dark;--bg:#2c3037;--deep:#1f2228;--up:#383e48;--line:#505766;--ink:#e0e0e0;--soft:#b6b9bf;--teal:#00ffb3;--blue:#51aafb}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,"Segoe UI",sans-serif;overflow-x:clip}
+main{max-width:1320px;margin:auto;padding:clamp(20px,3vw,40px) clamp(16px,3vw,40px) 64px}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;font-weight:600;margin:0 0 8px}
+h2{font-size:26px;line-height:1.2;font-weight:600;margin:0}
+p{margin:0;max-width:68ch;color:var(--soft)}
+section{margin-top:clamp(28px,4vw,48px)}
+section>p{margin:6px 0 16px}
+.demo[hidden]{display:none}
+.demo{display:grid;grid-template-columns:minmax(0,1fr) 340px;background:var(--deep);border-radius:8px;overflow:hidden}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
+.tabs button{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:none;color:var(--soft);font:500 15px Inter,sans-serif;cursor:pointer}
+.tabs button:hover{background:var(--up)}
+.tabs button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
+.view{align-self:start}
+video{display:block;width:100%;aspect-ratio:16/9;background:#24282e;cursor:pointer}
+.bar{display:flex;gap:3px;padding:10px 12px 0}
+.bar button{height:22px;padding:8px 0;background:none;border:0;cursor:pointer}
+.bar i{display:block;height:6px;border-radius:3px;background:var(--up);overflow:hidden}
+.bar b{display:block;height:100%;width:0;background:var(--teal)}
+.bar button:hover i{background:var(--line)}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;padding:8px 12px 12px}
+.ctl button{min-height:44px;padding:0 16px;border-radius:6px;border:1px solid var(--line);background:var(--up);color:var(--ink);font:500 15px Inter,sans-serif;cursor:pointer}
+.ctl button:hover{background:var(--line)}
+.ctl button[aria-pressed=true]{border-color:var(--teal);color:var(--teal)}
+.play{min-width:84px}
+ol{list-style:none;margin:0;padding:8px;display:flex;flex-direction:column;gap:2px}
+li button{width:100%;min-height:44px;text-align:left;background:none;border:0;border-radius:6px;padding:9px 12px;color:var(--soft);font:500 15px/1.4 Inter,sans-serif;cursor:pointer}
+li button:hover{background:var(--bg)}
+li [aria-current=true]{background:var(--up);color:var(--ink)}
+li [data-loop] span::first-line{color:var(--teal)}
+.bar [data-loop] i{box-shadow:0 0 0 1px var(--teal)}
+li span{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px}
+li small{display:none;font-size:14px;font-weight:400;color:var(--soft);margin-top:4px}
+li [aria-current=true] small{display:block}
+kbd{font:500 13px Inter,sans-serif;background:var(--bg);border:1px solid var(--line);border-bottom-width:2px;border-radius:4px;padding:1px 7px;color:var(--ink);white-space:nowrap}
+:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+@media(max-width:1000px){.demo{grid-template-columns:minmax(0,1fr)}}
+</style></head><body><main>
+<h1>iOps operator demos</h1>
+<p>Recorded from the add-on running in Blender 5.3 with the Frigus Nox theme. Click a step to loop it; Left and Right go to the next one. Turn off Loop step to play on.</p>
+<section data-demo="radial_array"><h2>Radial Array</h2>
+<p>Arranges copies of the selected objects around a pivot, with a live preview. Object Mode.</p>
+<div class="tabs"><button data-open="radial_array" aria-pressed="true">Bolts on a flange</button><button data-open="radial_array_fan" aria-pressed="false">Fan blades</button></div></section>
+<section data-demo="cursor_bisect"><h2>Cursor Bisect</h2>
+<p>Cuts the mesh with a plane that follows the face and edge under the mouse. Edit Mode.</p>
+<div class="tabs"><button data-open="cursor_bisect" aria-pressed="true">Basics</button><button data-open="cursor_bisect_angles" aria-pressed="false">At an angle</button><button data-open="cursor_bisect_limits" aria-pressed="false">Only a part</button></div></section>
+<section data-demo="hinge"><h2>Hinge</h2>
+<p>Swings the selected faces around an edge and bakes the bend. Edit Mode.</p></section>
+<section data-demo="inset"><h2>Inset</h2>
+<p>Insets faces past the point where sides meet, without overlaps. Edit Mode.</p></section>
+<section data-demo="three_point"><h2>Three Point Rotation</h2>
+<p>Places objects by pairs of points: move, align, roll. Object Mode.</p>
+<div class="tabs"><button data-open="three_point" aria-pressed="true">Onto a slope</button><button data-open="three_point_bridge" aria-pressed="false">By points</button></div></section>
+</main>
+<script>
+{
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const demos = [];
+let active = null;  // the demo that the arrow keys drive
+
+async function demo(root, name) {
+  const {steps, duration} = await (await fetch(name + '.json')).json();
+  const end = i => i + 1 < steps.length ? steps[i + 1].t : duration;
+  const box = document.createElement('div');
+  box.className = 'demo';
+  box.innerHTML = `<div class="view"><video muted playsinline preload="auto" poster="${name}.jpg" aria-label="${esc(root.querySelector('h2').textContent)} demo"></video>
+    <div class="bar">${steps.map((s, i) => `<button style="flex:${end(i) - s.t}" aria-label="${esc(s.title)}" title="${esc(s.title)}"><i><b></b></i></button>`).join('')}</div>
+    <div class="ctl"><button class="play">Play</button><button class="rep" aria-pressed="false" title="Left / Right arrow: previous / next step">Loop step</button><button class="slow" aria-pressed="false">Half speed</button></div></div>
+    <ol>${steps.map(s => `<li><button><span>${esc(s.title)}<em style="font-style:normal">${s.keys.map(k => `<kbd>${esc(k)}</kbd>`).join(' ')}</em></span><small>${esc(s.text)}</small></button></li>`).join('')}</ol>`;
+  box.dataset.name = name;
+  box.hidden = (root.dataset.demo !== name);
+  root.append(box);
+  const v = box.querySelector('video'), play = box.querySelector('.play'), rep = box.querySelector('.rep'), slow = box.querySelector('.slow');
+  const rows = [...box.querySelectorAll('li button')], segs = [...box.querySelectorAll('.bar button')], fills = [...box.querySelectorAll('.bar b')];
+  // pin: the step that loops, -1 for none. held: paused by the viewer.
+  let cur = -1, pin = -1, held = still;
+  const at = t => { let i = 0; while (i + 1 < steps.length && t >= steps[i + 1].t - 0.02) i++; return i; };
+  const show = () => {
+    const t = v.currentTime, i = pin < 0 ? at(t) : pin;
+    if (i !== cur) rows.forEach((r, k) => r.setAttribute('aria-current', k === i));
+    cur = i;
+    fills.forEach((f, k) => f.style.width = Math.max(0, Math.min(1, (t - steps[k].t) / (end(k) - steps[k].t))) * 100 + '%');
+  };
+  const start = () => { demos.forEach(d => d !== v && d.pause()); v.play().catch(() => {}); };
+  const setPin = i => {
+    pin = i;
+    active = self;
+    rep.ariaPressed = String(i >= 0);
+    [rows, segs].forEach(list => list.forEach((b, k) => b.toggleAttribute('data-loop', k === i)));
+  };
+  // A click on a step loops it. A demo paused by the viewer stays paused.
+  const self = {
+    looping: () => pin >= 0 && !box.hidden,
+    step: d => {
+      const i = pin + d, on = rows.indexOf(document.activeElement);
+      if (pin < 0 || i < 0 || i >= steps.length) return;
+      go(i, steps[i].t);
+      if (on >= 0) rows[i].focus({preventScroll: true});
+    },
+  };
+  const go = (i, t) => { setPin(i); v.currentTime = Math.min(t + 0.01, end(i) - 0.1); show(); if (!held) start(); };
+  const loop = () => {
+    if (pin >= 0 && !v.seeking && v.currentTime >= end(pin) - 0.05) v.currentTime = steps[pin].t + 0.01;
+    show();
+    if (!v.paused) requestAnimationFrame(loop);
+  };
+  const toggle = () => { if (v.paused) { held = false; start(); } else { held = true; v.pause(); } };
+  rows.forEach((r, i) => r.onclick = () => go(i, steps[i].t));
+  segs.forEach((s, i) => s.onclick = e => {
+    const r = s.getBoundingClientRect(), k = e.detail ? (e.clientX - r.left) / r.width : 0;
+    go(i, steps[i].t + k * (end(i) - steps[i].t));
+  });
+  v.onclick = play.onclick = toggle;
+  rep.onclick = () => setPin(pin < 0 ? cur : -1);
+  slow.onclick = () => {
+    const on = slow.ariaPressed !== 'true';
+    slow.ariaPressed = String(on);
+    v.playbackRate = v.defaultPlaybackRate = on ? 0.5 : 1;
+  };
+  v.onplay = () => { play.textContent = 'Pause'; loop(); };
+  v.onpause = () => play.textContent = 'Play';
+  v.onended = () => { v.currentTime = pin < 0 ? 0 : steps[pin].t + 0.01; start(); };
+  v.onseeked = show;
+  box.open = () => { active = self; held = false; start(); };
+  // The whole file up front, so that seeking works on any host.
+  v.src = URL.createObjectURL(await (await fetch(name + '.mp4')).blob());
+  demos.push(v);
+  show();
+  const seen = new IntersectionObserver(([e]) => {
+    if (!e.isIntersecting) v.pause();
+    else if (!still && !held && demos.every(d => d.paused)) start();
+  }, {threshold: 0.6});
+  seen.observe(v);
+}
+// Left / Right: the previous or next step, while a step loops.
+document.addEventListener('keydown', e => {
+  const d = {ArrowLeft: -1, ArrowRight: 1}[e.key];
+  if (!d || e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  if (!active?.looping()) return;
+  e.preventDefault();
+  active.step(d);
+});
+const fail = root => () => root.append('The demo could not be loaded.');
+document.querySelectorAll('[data-demo]').forEach(root => {
+  const tabs = [...root.querySelectorAll('[data-open]')];
+  const loaded = {};
+  const load = name => loaded[name] ??= demo(root, name);
+  tabs.forEach(tab => tab.onclick = async () => {
+    const name = root.dataset.demo = tab.dataset.open;
+    tabs.forEach(t => t.ariaPressed = String(t === tab));
+    const swap = () => root.querySelectorAll('.demo').forEach(d => {
+      d.hidden = d.dataset.name !== name;
+      if (d.hidden) d.querySelector('video').pause();
+    });
+    const wait = load(name);
+    if (root.querySelector(`.demo[data-name="${name}"]`)) swap();
+    await wait.catch(fail(root));
+    if (root.dataset.demo !== name) return;
+    swap();
+    root.querySelector(`.demo[data-name="${name}"]`)?.open?.();
+  });
+  // Files are fetched when the section comes near the screen.
+  new IntersectionObserver(([e], io) => {
+    if (e.isIntersecting) { io.disconnect(); load(root.dataset.demo).catch(fail(root)); }
+  }, {rootMargin: '600px'}).observe(root);
+});
+}
+</script></body></html>
