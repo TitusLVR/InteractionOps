@@ -1,6 +1,6 @@
 # Tris to Quads
 
-![Tris to Quads](../img/ops/op_mesh_to_tris_to_quad.png)
+<div class="iops-demo" data-demo="tris_to_quad"></div>
 
 Triangulates the selected faces and immediately merges them back into quads, all in one undo step with one redo panel. Use it to re-flow imported or boolean-heavy geometry with consistent diagonals while respecting seams, sharp edges, UVs and materials. Edit Mesh mode.
 

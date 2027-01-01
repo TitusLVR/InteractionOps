@@ -1,0 +1,54 @@
+{
+ "duration": 16.967,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Something is in the way",
+   "text": "The motor sits behind the fan. Select it and isolate it.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 2.133,
+   "title": "Only the motor",
+   "text": "Everything else is gone, and the view stays where it was. Run it again to go back.",
+   "keys": [
+    "Maya Isolate"
+   ]
+  },
+  {
+   "t": 4.533,
+   "title": "A piece of one mesh",
+   "text": "Guard, ring and wheel are one object. In Edit Mode, point at the wheel between the bars and press L.",
+   "keys": [
+    "Tab",
+    "L"
+   ]
+  },
+  {
+   "t": 8.167,
+   "title": "The rest of the mesh hides too",
+   "text": "The guard, the ring and all other objects are out of the way.",
+   "keys": [
+    "Maya Isolate"
+   ]
+  },
+  {
+   "t": 9.567,
+   "title": "Work on it freely",
+   "text": "For example, pull the nose of the hub out. No guard to click through.",
+   "keys": [
+    "E"
+   ]
+  },
+  {
+   "t": 12.8,
+   "title": "Bring everything back",
+   "text": "Run it again: the hidden faces return, and so do the other objects. The longer hub stays.",
+   "keys": [
+    "Maya Isolate"
+   ]
+  }
+ ]
+}

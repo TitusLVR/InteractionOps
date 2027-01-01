@@ -1,0 +1,61 @@
+{
+ "duration": 17.333,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Select the end of a duct",
+   "text": "The selected face swings around an edge and leaves a bend behind.",
+   "keys": []
+  },
+  {
+   "t": 0.9,
+   "title": "Pick the hinge",
+   "text": "The edge under the mouse is the axis. Click to lock it.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 2.533,
+   "title": "Angle and segments",
+   "text": "Type the angle, or turn it with Alt + Wheel. Ctrl + Wheel sets the segments.",
+   "keys": [
+    "0 - 9",
+    "Ctrl + Wheel"
+   ]
+  },
+  {
+   "t": 4.467,
+   "title": "Move the axis",
+   "text": "Drag an arrow to take the axis off the edge: the bend gets an inner radius.",
+   "keys": [
+    "LMB drag"
+   ]
+  },
+  {
+   "t": 7.3,
+   "title": "Extrude in between",
+   "text": "E pulls a straight piece without leaving the tool.",
+   "keys": [
+    "E",
+    "LMB drag"
+   ]
+  },
+  {
+   "t": 10.0,
+   "title": "Bend until flush",
+   "text": "A takes the angle from any face you point at, here the slanted one.",
+   "keys": [
+    "A"
+   ]
+  },
+  {
+   "t": 13.767,
+   "title": "Finish",
+   "text": "Esc ends the tool and keeps the bends.",
+   "keys": [
+    "Esc"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,61 @@
+{
+ "duration": 13.933,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One blade on a hub",
+   "text": "The blade's origin is at its root, so it can turn around its own length.",
+   "keys": []
+  },
+  {
+   "t": 1.3,
+   "title": "Run Radial Array",
+   "text": "The ring goes through the origin of the blade.",
+   "keys": [
+    "iOps Pie"
+   ]
+  },
+  {
+   "t": 2.7,
+   "title": "Set the count",
+   "text": "Nine blades.",
+   "keys": [
+    "Ctrl + Wheel"
+   ]
+  },
+  {
+   "t": 4.2,
+   "title": "Pick a rotation step",
+   "text": "Keys 1 to 5 set the step: 1, 5, 15, 45 or 90 degrees.",
+   "keys": [
+    "3"
+   ]
+  },
+  {
+   "t": 5.067,
+   "title": "Pitch every blade",
+   "text": "The arrows turn each copy around its own axis. Shift turns it back.",
+   "keys": [
+    "←",
+    "→",
+    "↑"
+   ]
+  },
+  {
+   "t": 7.633,
+   "title": "Turn the original too",
+   "text": "D cycles the clone type: Duplicate, Linked, Replace. With Replace the original takes the first slot, pitched like the rest.",
+   "keys": [
+    "D"
+   ]
+  },
+  {
+   "t": 9.367,
+   "title": "Apply",
+   "text": "The copies are linked: edit one blade and all of them change.",
+   "keys": [
+    "Enter"
+   ]
+  }
+ ]
+}

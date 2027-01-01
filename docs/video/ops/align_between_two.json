@@ -1,0 +1,48 @@
+{
+ "duration": 16.833,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Two objects",
+   "text": "Select both ends of the row. Copies of the active one will fill the gap.",
+   "keys": []
+  },
+  {
+   "t": 2.1,
+   "title": "Set the count",
+   "text": "In Adjust Last Operation. The spacing stays even, the two ends stay where they are.",
+   "keys": [
+    "Ctrl + Wheel"
+   ]
+  },
+  {
+   "t": 5.8,
+   "title": "Three objects",
+   "text": "Two flanges, then the clamp as the active one: now only the clamp is copied.",
+   "keys": [
+    "LMB",
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 9.8,
+   "title": "Copies between the flanges",
+   "text": "The clamps sit on the line, but keep the turn of the source.",
+   "keys": []
+  },
+  {
+   "t": 11.1,
+   "title": "Align",
+   "text": "Turns every copy to the line. Track is the axis that follows it, Up is the one that points up.",
+   "keys": [
+    "Align"
+   ]
+  },
+  {
+   "t": 13.633,
+   "title": "Done",
+   "text": "The copies go to their own collection, Objects Between. The source stays.",
+   "keys": []
+  }
+ ]
+}

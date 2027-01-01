@@ -1,0 +1,47 @@
+{
+ "duration": 16.233,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One edge to start",
+   "text": "Grow Loop adds one edge at each end, along the loop.",
+   "keys": [
+    "Grow Loop"
+   ]
+  },
+  {
+   "t": 4.2,
+   "title": "One step back",
+   "text": "Shrink Loop takes the last edge off at both ends.",
+   "keys": [
+    "Shrink Loop"
+   ]
+  },
+  {
+   "t": 5.1,
+   "title": "Mark the two ends",
+   "text": "Select Bounded Loop fills the gap between them, the short way around.",
+   "keys": [
+    "LMB",
+    "Shift + LMB",
+    "Select Bounded Loop"
+   ]
+  },
+  {
+   "t": 8.767,
+   "title": "The same across the faces",
+   "text": "On a ring of side edges, Select Bounded Ring fills the row between two of them.",
+   "keys": [
+    "Select Bounded Ring"
+   ]
+  },
+  {
+   "t": 12.433,
+   "title": "Cut only this row",
+   "text": "Connect splits the selected edges in the middle and joins the points. The rest of the wall stays as it is.",
+   "keys": [
+    "Connect"
+   ]
+  }
+ ]
+}

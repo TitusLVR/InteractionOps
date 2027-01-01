@@ -1,0 +1,34 @@
+{
+ "duration": 20.067,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One block, stretched three times",
+   "text": "The rounded edges are stretched with it: no two of them are alike.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "Change Scale",
+   "text": "The dialog starts with the scale of the active object. Type 1, 1, 1.",
+   "keys": [
+    "Change Scale"
+   ]
+  },
+  {
+   "t": 6.667,
+   "title": "Same size, even edges",
+   "text": "The stretch went into the mesh. Dimensions did not change, and the Bevel modifier is the same on all sides.",
+   "keys": []
+  },
+  {
+   "t": 8.867,
+   "title": "Any number works",
+   "text": "An exporter wants a scale of 100? The beacon gets it and keeps its size.",
+   "keys": [
+    "100",
+    "Tab"
+   ]
+  }
+ ]
+}

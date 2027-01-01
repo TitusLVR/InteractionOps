@@ -1,0 +1,34 @@
+{
+ "duration": 12.633,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Nothing quite fits",
+   "text": "Gaps, small turns, two layers. The dark container is the active one: it sets the grid.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "One click",
+   "text": "A cell is as big as the active object. Every origin goes to the nearest cell, in height too, and the turn is taken over.",
+   "keys": []
+  },
+  {
+   "t": 3.6,
+   "title": "The grid follows the active",
+   "text": "It starts at the active object and runs along its axes, so it may stand at any angle. Put a late one roughly in the gap.",
+   "keys": [
+    "G",
+    "Shift + Z"
+   ]
+  },
+  {
+   "t": 7.0,
+   "title": "Run it again",
+   "text": "Shift-click the dark one last, so that it is active again. The late one snaps in and turns with the grid.",
+   "keys": [
+    "Shift + LMB"
+   ]
+  }
+ ]
+}

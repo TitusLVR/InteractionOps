@@ -1,0 +1,48 @@
+{
+ "duration": 15.333,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A bent sheet",
+   "text": "Both bends are already rounded, and the sharp corner is gone.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Select the bend",
+   "text": "The short edges of the bend and one long edge on each side of it.",
+   "keys": []
+  },
+  {
+   "t": 3.0,
+   "title": "Strategy: All",
+   "text": "The wheel goes through the ways to pair the edges. All sends each bend to one corner.",
+   "keys": [
+    "Wheel"
+   ]
+  },
+  {
+   "t": 5.833,
+   "title": "The corner is back",
+   "text": "It stands where the two straight sides meet, inside and outside of the sheet.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 7.667,
+   "title": "The same for the slanted bend",
+   "text": "Any angle and any number of segments will do.",
+   "keys": [
+    "Wheel",
+    "LMB"
+   ]
+  },
+  {
+   "t": 11.933,
+   "title": "Ready for a new bevel",
+   "text": "Clean sharp corners, as before the first bevel.",
+   "keys": []
+  }
+ ]
+}

@@ -1,5 +1,7 @@
 # Object Rotate (Arrow Keys)
 
+<div class="iops-demo" data-demo="object_rotate"></div>
+
 Rotates every selected object by a fixed step (90° by default) around an X, Y or Z axis — each object spins in place around its own origin, not around a shared pivot. Arrow keys go one way, <kbd>Shift</kbd>+arrow the other. Object Mode; can drive the 3D cursor instead of the selection.
 
 **Hotkey:** <kbd>Left</kbd> / <kbd>Shift</kbd>+<kbd>Left</kbd> — ±X; <kbd>Down</kbd> / <kbd>Shift</kbd>+<kbd>Down</kbd> — ±Y; <kbd>Right</kbd> / <kbd>Shift</kbd>+<kbd>Right</kbd> — ±Z.

@@ -1,5 +1,7 @@
 # Falloff Fields
 
+<div class="iops-demo" data-demo="falloff_twist:Twist a blade, falloff_stack:Stack two fields"></div>
+
 Soft transforms driven by falloff fields. A field lives in the scene, is positioned in the viewport with handles, and can be stacked with other fields. Move, Rotate, Scale and Normal Offset read the field stack and apply their amount to every selected vertex multiplied by its weight. Operators: `iops.mesh_falloff_move`, `iops.mesh_falloff_rotate`, `iops.mesh_falloff_scale`, `iops.mesh_falloff_normal_offset`, plus `iops.mesh_falloff_fit` and `iops.mesh_falloff_clear`. Edit Mesh mode.
 
 This is new, and the interaction differs from the earlier Falloff tools: the field is no longer created and edited inside the operator. You place the field first, then run an operation that uses it.

@@ -1,0 +1,49 @@
+{
+ "duration": 16.167,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A plank and two posts",
+   "text": "The plank has to lie from one post to the other, at different heights.",
+   "keys": []
+  },
+  {
+   "t": 1.1,
+   "title": "First pair",
+   "text": "The middle of the plank's edge goes to the middle of the post's edge.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 4.867,
+   "title": "Align by points",
+   "text": "R switches from faces to points.",
+   "keys": [
+    "R"
+   ]
+  },
+  {
+   "t": 5.633,
+   "title": "Second pair",
+   "text": "The far end of the plank goes to the other post. The plank turns around the first point.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 9.3,
+   "title": "Third pair",
+   "text": "A corner of the plank and a corner of the post take out the last tilt.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 12.767,
+   "title": "Done",
+   "text": "One undo step.",
+   "keys": []
+  }
+ ]
+}

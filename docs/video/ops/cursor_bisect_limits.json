@@ -1,0 +1,48 @@
+{
+ "duration": 19.067,
+ "steps": [
+  {
+   "t": 0.4,
+   "title": "Without limits",
+   "text": "One mesh, four separate pieces. A plain cut goes through every piece in its way. Ctrl + Z takes it back.",
+   "keys": [
+    "LMB",
+    "Ctrl + Z"
+   ]
+  },
+  {
+   "t": 4.4,
+   "title": "Only the piece under the mouse",
+   "text": "L turns the delimiter on. It stops at islands, seams, sharp edges, UV islands, materials or angles.",
+   "keys": [
+    "L",
+    "LMB"
+   ]
+  },
+  {
+   "t": 8.2,
+   "title": "Only the selected faces",
+   "text": "Right-click selects a face without leaving the tool. Nothing else is cut.",
+   "keys": [
+    "RMB"
+   ]
+  },
+  {
+   "t": 13.5,
+   "title": "Mark the new edges",
+   "text": "M marks every new edge: seam, sharp, crease or bevel weight (N).",
+   "keys": [
+    "M",
+    "LMB"
+   ]
+  },
+  {
+   "t": 15.9,
+   "title": "Finish",
+   "text": "Space keeps the cuts.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

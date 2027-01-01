@@ -1,0 +1,50 @@
+{
+ "duration": 18.767,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Walls without a roof",
+   "text": "The top is one flat face. Its outline is selected.",
+   "keys": []
+  },
+  {
+   "t": 1.2,
+   "title": "Destructive mode",
+   "text": "D lets the new loop merge and collapse where it has no more room.",
+   "keys": [
+    "D"
+   ]
+  },
+  {
+   "t": 2.467,
+   "title": "Drag to the limit",
+   "text": "The outline shrinks from all sides, until only the middle lines are left.",
+   "keys": []
+  },
+  {
+   "t": 6.467,
+   "title": "Confirm",
+   "text": "These are the ridges of a roof, with hips and valleys already connected.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 7.6,
+   "title": "Keep only the ridges",
+   "text": "In Adjust Last Operation, turn off Faces in the Select row. Edges stays on.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 12.567,
+   "title": "Pull them up",
+   "text": "G, Z: every slope stays one flat face with the same pitch.",
+   "keys": [
+    "G",
+    "Z"
+   ]
+  }
+ ]
+}

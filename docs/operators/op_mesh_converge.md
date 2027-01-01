@@ -1,5 +1,7 @@
 # Converge
 
+<div class="iops-demo" data-demo="converge:Close gaps, converge_unbend:Remove a bevel"></div>
+
 Finds pairs of selected edges that cross or lie in one plane and welds their nearest ends together at the point where they would meet — closing gaps between edges that should share a corner. Preview the result, cycle the pairing strategy, add more edges with Shift+click, then confirm. Edit Mesh mode.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the iOps pie / operator search. Also available: iOps Pie › Converge.

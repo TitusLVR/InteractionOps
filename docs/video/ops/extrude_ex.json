@@ -1,0 +1,49 @@
+{
+ "duration": 18.467,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Corners rounded by edge data",
+   "text": "The vertical edges carry a bevel weight, and a Bevel modifier rounds them.",
+   "keys": []
+  },
+  {
+   "t": 1.3,
+   "title": "Blender's own extrude",
+   "text": "The new side edges get no bevel weight, so the rounding stops at the old top.",
+   "keys": [
+    "E"
+   ]
+  },
+  {
+   "t": 4.533,
+   "title": "Extrude (Keep Edge Data)",
+   "text": "The new edges take the bevel weight over, and the corners stay round to the top.",
+   "keys": [
+    "Alt + E"
+   ]
+  },
+  {
+   "t": 8.067,
+   "title": "Make the base longer",
+   "text": "The marked corners now lie inside the plate, and their marks run along it.",
+   "keys": [
+    "Alt + E"
+   ]
+  },
+  {
+   "t": 11.3,
+   "title": "Move the corners to the end",
+   "text": "In F9 turn From Selection off and Clear Selected on. Only the new end is round.",
+   "keys": [
+    "F9"
+   ]
+  },
+  {
+   "t": 15.867,
+   "title": "Corners stay corners",
+   "text": "The pad on the right grew with its corners. On the left: what Blender's own extrude leaves.",
+   "keys": []
+  }
+ ]
+}

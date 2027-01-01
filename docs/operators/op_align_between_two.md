@@ -1,6 +1,8 @@
 # Align Between Two
 
-Fills the gap between two objects with evenly spaced copies of the active object. Select two objects (the active one is one of the anchors), or three objects to place copies along a two-segment chain. Optionally rotate each copy so a chosen axis points along the line. Object Mode.
+<div class="iops-demo" data-demo="align_between_two"></div>
+
+Fills the gap between two objects with evenly spaced copies of the active object. Select two objects (the active one is one of the anchors), or three objects to place copies of the active one between the other two. Optionally rotate each copy so a chosen axis points along the line. Object Mode.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the iOps pie / operator search. Also available: iOps Pie (<kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>Q</kbd>) › Align Between Two, and as a custom slot in the Edit pie.
 

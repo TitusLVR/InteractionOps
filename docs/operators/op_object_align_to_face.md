@@ -1,5 +1,7 @@
 # Align Object to Face
 
+<div class="iops-demo" data-demo="align_to_face"></div>
+
 Rotates the whole object so the active face's normal lines up with a world axis, using one of the face's edges as the "forward" direction. The object stays where it is; only the rotation changes. Cycle through the face edges, flip the normal, switch the target axis and nudge the position, then confirm. Edit Mesh mode.
 
 **Hotkey:** <kbd>F5</kbd> in Edit Mesh with face select mode (see [Modes](op_modes.md)). Otherwise assign a key in *Preferences › iOps › Keymaps* or run it from operator search.

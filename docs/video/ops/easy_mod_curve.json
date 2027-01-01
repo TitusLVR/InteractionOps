@@ -1,0 +1,42 @@
+{
+ "duration": 17.4,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A duct and a path",
+   "text": "The duct was modeled upright. Select it together with the curve.",
+   "keys": []
+  },
+  {
+   "t": 1.4,
+   "title": "One click",
+   "text": "The duct moves to the start of the curve and gets a Curve modifier. The mesh runs along X by default, which is wrong for this one.",
+   "keys": []
+  },
+  {
+   "t": 2.8,
+   "title": "Deformation Axis",
+   "text": "Set it to Z, the length of this duct. Now it bends along the path and fills all of it.",
+   "keys": [
+    "Deformation Axis"
+   ]
+  },
+  {
+   "t": 7.567,
+   "title": "Curve radius",
+   "text": "The curve is thicker at its far end, so the duct widens to fit the hood. Use Curve Radius turns that off and on.",
+   "keys": [
+    "Use Curve Radius"
+   ]
+  },
+  {
+   "t": 10.533,
+   "title": "Another path",
+   "text": "Select the duct and a second curve, and run it again. The same modifier now uses the new path.",
+   "keys": [
+    "LMB",
+    "Shift + LMB"
+   ]
+  }
+ ]
+}

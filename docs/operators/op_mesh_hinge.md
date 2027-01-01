@@ -1,6 +1,6 @@
 # Hinge
 
-![Hinge](../img/ops/op_mesh_hinge.png)
+<div class="iops-demo" data-demo="hinge"></div>
 
 Rotates the selected faces (or edges) around the edge under the mouse, baking the sweep as segments — like folding a flap on a hinge. Click an edge to lock the hinge axis, set the angle (type it, Ctrl+Wheel for segments, or A to land flush on a face you point at), then click again (or press Space) to bake. Each bake keeps you going from the new position. Edit Mesh mode.
 

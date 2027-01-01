@@ -1,0 +1,62 @@
+{
+ "duration": 19.267,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Hold the button and move",
+   "text": "The 3D cursor follows the surface and turns to it: one axis along the normal, one along the nearest edge.",
+   "keys": [
+    "Shift + RMB"
+   ]
+  },
+  {
+   "t": 3.367,
+   "title": "Slide along an edge",
+   "text": "Close to an edge it stays on the edge. Release the button to place it.",
+   "keys": [
+    "Release RMB"
+   ]
+  },
+  {
+   "t": 5.5,
+   "title": "Snap",
+   "text": "Hold Ctrl for the nearest corner, edge middle or face center.",
+   "keys": [
+    "Ctrl"
+   ]
+  },
+  {
+   "t": 7.8,
+   "title": "The middle of two parts",
+   "text": "A marks the snapped points. The cursor goes to the center between them, even in the air.",
+   "keys": [
+    "Ctrl + A"
+   ]
+  },
+  {
+   "t": 11.467,
+   "title": "A grid on any face",
+   "text": "G lays a grid on the face under the mouse. Alt + Wheel makes it finer.",
+   "keys": [
+    "Ctrl + G",
+    "Alt + Wheel"
+   ]
+  },
+  {
+   "t": 15.067,
+   "title": "Choose the axis",
+   "text": "X, Y or Z picks the cursor axis that follows the normal.",
+   "keys": [
+    "X",
+    "Y",
+    "Z"
+   ]
+  },
+  {
+   "t": 16.267,
+   "title": "Ready for the next tool",
+   "text": "Radial Array, Cursor Bisect or Mirror start from a cursor that is already aligned.",
+   "keys": []
+  }
+ ]
+}

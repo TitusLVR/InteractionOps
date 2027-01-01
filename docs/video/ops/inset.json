@@ -1,0 +1,51 @@
+{
+ "duration": 16.833,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Select a face",
+   "text": "Any outline works, inner corners included.",
+   "keys": []
+  },
+  {
+   "t": 1.0,
+   "title": "Drag the thickness",
+   "text": "Every side moves in at the same speed.",
+   "keys": [
+    "Mouse"
+   ]
+  },
+  {
+   "t": 2.9,
+   "title": "Go past the collapse",
+   "text": "Where two sides meet they merge into a ridge. Nothing flips, nothing overlaps.",
+   "keys": [
+    "Mouse"
+   ]
+  },
+  {
+   "t": 5.9,
+   "title": "Lift it",
+   "text": "Hold Ctrl and the mouse sets the depth: a hip roof in one drag.",
+   "keys": [
+    "Ctrl + Mouse",
+    "LMB"
+   ]
+  },
+  {
+   "t": 9.233,
+   "title": "Many faces at once",
+   "text": "Now all the walls. By default they inset as one band.",
+   "keys": []
+  },
+  {
+   "t": 11.233,
+   "title": "Each face on its own",
+   "text": "I switches to individual faces. Ctrl again, this time inwards.",
+   "keys": [
+    "I",
+    "Ctrl + Mouse"
+   ]
+  }
+ ]
+}

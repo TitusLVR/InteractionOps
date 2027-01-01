@@ -1,0 +1,39 @@
+{
+ "duration": 13.567,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A piece of the hull",
+   "text": "Half a mesh with Mirror and Subdivision. The selected faces become a part of their own.",
+   "keys": []
+  },
+  {
+   "t": 1.8,
+   "title": "Take the snapshot",
+   "text": "The copy goes to its own collection. The hull stays as it is, and you stay in Edit Mode.",
+   "keys": [
+    "Mesh Snapshot"
+   ]
+  },
+  {
+   "t": 3.1,
+   "title": "The modifiers come along",
+   "text": "Both are live on the copy. Subdivision rounds its open edge, so it does not fit the hull exactly.",
+   "keys": []
+  },
+  {
+   "t": 5.7,
+   "title": "Evaluated",
+   "text": "Takes the faces as the viewport shows them, with the modifiers baked in.",
+   "keys": [
+    "Evaluated"
+   ]
+  },
+  {
+   "t": 9.567,
+   "title": "An exact cut",
+   "text": "The edge runs along the hull, ready for a hatch or a panel.",
+   "keys": []
+  }
+ ]
+}

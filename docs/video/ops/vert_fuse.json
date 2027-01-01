@@ -1,0 +1,52 @@
+{
+ "duration": 15.833,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Open seams between plates",
+   "text": "The corners of one row end in the middle of the next row's edges: T-junctions, some of them open.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "Find them all",
+   "text": "Start from one vertex. A adds every other one that lies on an edge.",
+   "keys": [
+    "A"
+   ]
+  },
+  {
+   "t": 3.467,
+   "title": "Widen the tolerance",
+   "text": "Each notch doubles it. Then A picks up the corners that have slipped as well.",
+   "keys": [
+    "Ctrl + Wheel",
+    "A"
+   ]
+  },
+  {
+   "t": 6.1,
+   "title": "Leave one out",
+   "text": "The notch is a drain and stays open: Ctrl + click takes its vertex off the list.",
+   "keys": [
+    "Ctrl + LMB"
+   ]
+  },
+  {
+   "t": 8.367,
+   "title": "Where they meet",
+   "text": "At the vertex, halfway, or on the edge. Project keeps the seam straight.",
+   "keys": [
+    "Wheel"
+   ]
+  },
+  {
+   "t": 11.367,
+   "title": "Confirm",
+   "text": "Every edge is split where a corner meets it, and the two are welded. The seams are closed.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

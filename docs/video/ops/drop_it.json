@@ -1,0 +1,49 @@
+{
+ "duration": 19.4,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Parts in the air",
+   "text": "Three beacons above a stepped block. The selection drops in one go.",
+   "keys": []
+  },
+  {
+   "t": 1.0,
+   "title": "They follow the ground",
+   "text": "Each one lands below itself and stands square to the surface: upright on the steps, leaning on the slope.",
+   "keys": []
+  },
+  {
+   "t": 2.5,
+   "title": "Align to Surface off",
+   "text": "Untick it in Adjust Last Operation, and the parts keep their own turn. Tick it again, and they lean.",
+   "keys": [
+    "Align to Surface"
+   ]
+  },
+  {
+   "t": 6.6,
+   "title": "Each part has its own down",
+   "text": "Use Local Z casts along the part's own axis, not the world's. These nine nozzles all point at the tank, and one run sets them on the shell.",
+   "keys": [
+    "LMB drag"
+   ]
+  },
+  {
+   "t": 10.1,
+   "title": "Respect Lowest Face",
+   "text": "The origin goes to the surface, and this crate has it in the middle. Tick the option: now the lowest face touches down.",
+   "keys": [
+    "Respect Lowest Face"
+   ]
+  },
+  {
+   "t": 14.167,
+   "title": "Offset",
+   "text": "Shifts the result along the world axes, in scene units. X = 1 slides the crate one meter along the plate.",
+   "keys": [
+    "Offset"
+   ]
+  }
+ ]
+}

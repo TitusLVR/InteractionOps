@@ -1,6 +1,6 @@
 # Curve Subdivide
 
-![Curve Subdivide](../img/ops/op_curve_subdivide.png)
+<div class="iops-demo" data-demo="curve_subdivide"></div>
 
 Subdivide the selected bezier segments with a live preview. Scroll the wheel to set the number of cuts, watch the new points appear along the curve, click to commit. Edit Curve mode.
 

@@ -1,6 +1,6 @@
 # Drop It!
 
-![Drop It!](../img/ops/op_object_drop_it.png)
+<div class="iops-demo" data-demo="drop_it"></div>
 
 Drops the selected mesh objects onto whatever surface lies beneath them, like letting props settle onto a floor or terrain. Each object is cast downward, moved to the hit point and optionally tilted to match the surface. Works on the whole selection in one go. Object Mode.
 
@@ -12,7 +12,7 @@ Drops the selected mesh objects onto whatever surface lies beneath them, like le
 - **Respect Lowest Face** — rest the object on its lowest face instead of its origin, so it does not sink into the ground.
 - **Align to Surface** — rotate the object to match the surface it lands on.
 - **Alignment Method** — Normal Only (simple), Track To (choose which axis faces the surface), or Project (keeps the object's heading).
-- **Offset** — extra move applied after the drop, e.g. lift slightly off the ground.
+- **Offset** — extra move applied after the drop, in world units along the world axes, e.g. lift slightly off the ground.
 - **Max Distance** — how far to search for a surface.
 
 ## Tips

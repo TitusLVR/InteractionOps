@@ -1,0 +1,46 @@
+{
+ "duration": 17.533,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Hard edges at once",
+   "text": "S marks every edge sharper than the angle as a seam.",
+   "keys": [
+    "S"
+   ]
+  },
+  {
+   "t": 2.967,
+   "title": "Click from point to point",
+   "text": "The path between the clicks is found on the mesh. Four corners cut out a hatch.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 8.4,
+   "title": "One click, a whole seam",
+   "text": "In Direction mode with the Edge Loop path, hover an edge: the seam runs both ways to the next marks.",
+   "keys": [
+    "Ctrl + Q",
+    "A"
+   ]
+  },
+  {
+   "t": 11.933,
+   "title": "Marks are barriers",
+   "text": "Above the hatch the same seam stops at its edge.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 14.267,
+   "title": "Ready to unwrap",
+   "text": "Space finishes the tool.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

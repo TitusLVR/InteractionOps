@@ -1,0 +1,38 @@
+{
+ "duration": 12.467,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Two brackets, marked edges",
+   "text": "Every hard edge is a seam and is marked sharp.",
+   "keys": []
+  },
+  {
+   "t": 1.6,
+   "title": "A Bevel spoils the marks",
+   "text": "It adds the holding loops, but the hard edges go soft and the seams slip off the edge.",
+   "keys": []
+  },
+  {
+   "t": 3.7,
+   "title": "The fix",
+   "text": "On the right one the marks are back on the middle line of every bevel. It needs an even segment count and profile 1.",
+   "keys": []
+  },
+  {
+   "t": 6.4,
+   "title": "Keep or collapse",
+   "text": "Enter keeps it live in the modifier stack. C applies everything and cleans up.",
+   "keys": [
+    "Enter",
+    "C"
+   ]
+  },
+  {
+   "t": 7.667,
+   "title": "Compare the seams",
+   "text": "Left: the Bevel applied without the fix, with seams beside the edges and gaps at the corners. Right: closed seams on the edges.",
+   "keys": []
+  }
+ ]
+}

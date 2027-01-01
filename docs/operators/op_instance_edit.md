@@ -1,5 +1,7 @@
 # Edit Instance
 
+<div class="iops-demo" data-demo="instance_edit"></div>
+
 Edit the collection behind a collection instance right where the instance sits, without opening another file or hunting for the source collection. Start, change the objects, press Stop, and every instance of the collection shows the result.
 
 **Hotkey:** Not bound by default. Use the collection icon in the 3D Viewport header (after the Selection Sets button) or **Edit Instance** in the [Edit Pie](../ui/ui_pies.md#edit-pie) when an instancer is selected. The header button can be turned off in *Preferences › iOps*.

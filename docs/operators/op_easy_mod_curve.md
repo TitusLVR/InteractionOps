@@ -1,10 +1,10 @@
 # Easy Mod — Curve
 
-![Easy Mod — Curve](../img/ops/op_easy_mod_curve.png)
+<div class="iops-demo" data-demo="easy_mod_curve"></div>
 
 Wires a Curve modifier in one click. Select a mesh and a curve in Object Mode and run it: the curve origin is moved to its first point, the mesh is placed on it, and a Curve modifier is added (or the existing one updated). With only a deformed mesh selected it selects the curve driving it, so you can hop back to the path.
 
-**Hotkey:** Not bound by default — run it from the iOps Pie › *Easy Modifier - Curve*, or from operator search.
+**Hotkey:** Not bound by default — run it from the iOps Pie › *Easy Curve*, or from operator search.
 
 ## Options
 - **Use Curve Radius** — scale the mesh by the curve radius.

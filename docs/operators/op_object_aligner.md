@@ -1,6 +1,6 @@
 # Object Aligner
 
-![Object Aligner](../img/ops/op_object_aligner.png)
+<div class="iops-demo" data-demo="object_aligner:Match a shape, object_aligner_pattern:By polygon pattern"></div>
 
 Takes an assembly you have placed correctly on one object and stamps copies onto other objects with the same relative placement. Pick the reference object, click the targets, confirm. For repeated details, mark a face pattern on the reference and the tool finds every matching (and mirrored) copy of that pattern across the targets for you. Nothing is created until you confirm — pending placements are shown as ghosts. Object Mode.
 
@@ -21,7 +21,7 @@ Takes an assembly you have placed correctly on one object and stamps copies onto
 | <kbd>S</kbd> | Scale mode: Uniform / Keep / Stretch |
 | <kbd>X</kbd> | Hide / show the source objects while working |
 | <kbd>H</kbd> | Show / hide the help legend |
-| <kbd>Enter</kbd> / <kbd>Space</kbd> / <kbd>RMB</kbd> | Confirm and create the copies |
+| <kbd>Enter</kbd> / <kbd>Space</kbd> | Confirm and create the copies |
 | <kbd>Esc</kbd> | Cancel |
 
 ## Tips

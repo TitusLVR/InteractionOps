@@ -1,0 +1,46 @@
+{
+ "duration": 21.4,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Vertex to vertex",
+   "text": "Click a corner of the selected part, then the corner where it has to go.",
+   "keys": [
+    "Ctrl + Alt + Shift + S",
+    "LMB"
+   ]
+  },
+  {
+   "t": 6.033,
+   "title": "Turn the view between clicks",
+   "text": "The face that has to touch looks away, so orbit first. Ctrl takes the center of a face.",
+   "keys": [
+    "MMB",
+    "Ctrl + LMB"
+   ]
+  },
+  {
+   "t": 10.3,
+   "title": "Face to face",
+   "text": "Orbit back and click the pad: the motor sits on its axis.",
+   "keys": [
+    "Ctrl + LMB"
+   ]
+  },
+  {
+   "t": 13.367,
+   "title": "Middle of an edge",
+   "text": "Alt takes the middle, so the box is centered without measuring. Shift takes any point of an edge.",
+   "keys": [
+    "Alt + LMB",
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 18.7,
+   "title": "Done",
+   "text": "The parts only move, they never turn. The modifier is read at each click, so the two points can be of different kinds.",
+   "keys": []
+  }
+ ]
+}

@@ -1,0 +1,41 @@
+{
+ "duration": 14.867,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Nothing is quite straight",
+   "text": "This gate was built in steps of 25 cm, but its points have drifted.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Up Arrow",
+   "text": "Rounds every vertex to 1 cm, selected or not. That tidies the numbers, but the drift is bigger.",
+   "keys": [
+    "Up Arrow"
+   ]
+  },
+  {
+   "t": 2.667,
+   "title": "Set the step",
+   "text": "Base is the grid step. Type 0.25 and every edge is straight again.",
+   "keys": [
+    "Base"
+   ]
+  },
+  {
+   "t": 7.1,
+   "title": "The object's own axes",
+   "text": "The gate stands turned in the scene. The grid turns with it, so its corners stay square.",
+   "keys": []
+  },
+  {
+   "t": 10.1,
+   "title": "Turn a rock into blocks",
+   "text": "The same key on a dense mesh, and it remembers 0.25. Points that meet are not merged.",
+   "keys": [
+    "Up Arrow"
+   ]
+  }
+ ]
+}

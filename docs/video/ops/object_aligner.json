@@ -1,0 +1,51 @@
+{
+ "duration": 17.1,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One console is finished",
+   "text": "Select the parts that belong to it: the screen, the dials and the handle.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Pick the reference",
+   "text": "The object that already has the parts in the right place.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 4.033,
+   "title": "Pick the targets",
+   "text": "Ghosts show the result. A turned, a smaller and a wider console all work.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 9.233,
+   "title": "Scale mode",
+   "text": "Keep leaves the parts at their size. Stretch follows the proportions of each target.",
+   "keys": [
+    "S"
+   ]
+  },
+  {
+   "t": 11.967,
+   "title": "Instances",
+   "text": "D switches from full copies to instances that share the mesh.",
+   "keys": [
+    "D"
+   ]
+  },
+  {
+   "t": 13.133,
+   "title": "Confirm",
+   "text": "Nothing is created before this. The new parts go to one collection per target.",
+   "keys": [
+    "Enter"
+   ]
+  }
+ ]
+}

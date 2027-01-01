@@ -1,0 +1,39 @@
+{
+ "duration": 12.967,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A tube that fits nowhere",
+   "text": "The upper rim is ragged, the lower one ends above the tank.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Snap to the nearest points",
+   "text": "The selected rim jumps onto the flange: both have the same number of points, so it fits exactly.",
+   "keys": [
+    "Quick Snap"
+   ]
+  },
+  {
+   "t": 4.0,
+   "title": "No matching points",
+   "text": "On the tank there are only a few points, so the rim bunches up on them.",
+   "keys": []
+  },
+  {
+   "t": 6.4,
+   "title": "Surface snap",
+   "text": "Takes the closest place on the surface instead. The rim follows the curve of the tank.",
+   "keys": [
+    "Surface snap"
+   ]
+  },
+  {
+   "t": 9.967,
+   "title": "No gaps left",
+   "text": "The tube closes the line between the two parts.",
+   "keys": []
+  }
+ ]
+}

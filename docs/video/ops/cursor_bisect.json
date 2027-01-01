@@ -1,0 +1,62 @@
+{
+ "duration": 22.533,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Edit Mode, no selection needed",
+   "text": "The cut goes through the whole mesh, or only through selected faces.",
+   "keys": []
+  },
+  {
+   "t": 1.2,
+   "title": "Run Cursor Bisect",
+   "text": "The 3D cursor sticks to the face under the mouse and shows the cut line.",
+   "keys": [
+    "iOps Pie"
+   ]
+  },
+  {
+   "t": 4.9,
+   "title": "Cut",
+   "text": "Click to cut. The tool stays active, so keep cutting.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 6.933,
+   "title": "Snap to equal parts",
+   "text": "Ctrl + Wheel divides the edge under the mouse. The cut snaps to the points.",
+   "keys": [
+    "Ctrl + Wheel"
+   ]
+  },
+  {
+   "t": 10.9,
+   "title": "Cut at every point",
+   "text": "F turns on Fill Cut: one click cuts at all snap points of the edge.",
+   "keys": [
+    "F",
+    "LMB"
+   ]
+  },
+  {
+   "t": 14.167,
+   "title": "Two parallel cuts",
+   "text": "B makes two cuts at once. Type the distance between them.",
+   "keys": [
+    "B",
+    "0 - 9",
+    "LMB"
+   ]
+  },
+  {
+   "t": 18.667,
+   "title": "Finish",
+   "text": "Space keeps the cuts. Ctrl + Z inside the tool takes back the last one.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

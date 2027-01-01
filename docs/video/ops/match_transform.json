@@ -1,0 +1,38 @@
+{
+ "duration": 13.933,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One of them has the right size",
+   "text": "The orange block fits its bay, the other parts do not. Make the block active, then select everything.",
+   "keys": [
+    "LMB",
+    "A"
+   ]
+  },
+  {
+   "t": 2.9,
+   "title": "Match dimensions",
+   "text": "Every part now has the width, depth and height of the active one. Place and turn stay as they were.",
+   "keys": [
+    "F5"
+   ]
+  },
+  {
+   "t": 4.467,
+   "title": "Tilted parts too",
+   "text": "The one on the ramp is measured along its own axes, so it keeps its slope.",
+   "keys": []
+  },
+  {
+   "t": 6.267,
+   "title": "The block is your gauge",
+   "text": "Make it taller, here with S, Z and 1.5, and press F5 again. The rest follows.",
+   "keys": [
+    "S",
+    "Z",
+    "F5"
+   ]
+  }
+ ]
+}

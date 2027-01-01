@@ -1,0 +1,50 @@
+{
+ "duration": 15.433,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "The origin is far away",
+   "text": "The transforms of the lid and its parts were applied. All origins are at the world center, so the lid cannot swing.",
+   "keys": []
+  },
+  {
+   "t": 1.9,
+   "title": "A cage of points",
+   "text": "It appears around the active object, here the latch. The point nearest to the mouse lights up.",
+   "keys": [
+    "iOps Pie"
+   ]
+  },
+  {
+   "t": 3.2,
+   "title": "Another object",
+   "text": "Shift + LMB moves the cage to the lid, F1 would take the whole selection. It is loose: the rotation of the lid was applied.",
+   "keys": [
+    "Shift + LMB",
+    "F1"
+   ]
+  },
+  {
+   "t": 5.533,
+   "title": "Fit the cage to the shape",
+   "text": "F4 finds the tilt from the geometry.",
+   "keys": [
+    "F4"
+   ]
+  },
+  {
+   "t": 6.8,
+   "title": "Click the hinge",
+   "text": "The origin of all three goes to this point, and the axes of the lid turn to the cage. Nothing moves.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 9.633,
+   "title": "Ready to swing",
+   "text": "The lid turns around its own X axis and closes exactly.",
+   "keys": []
+  }
+ ]
+}

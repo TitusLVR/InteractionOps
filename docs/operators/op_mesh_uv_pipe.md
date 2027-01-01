@@ -1,5 +1,7 @@
 # UV Pipe
 
+<div class="iops-demo" data-demo="uv_pipe"></div>
+
 Unwraps tubes and their caps in one go: the tube's wall becomes one island with a straight perimeter and a single lengthwise seam, every flat cap ring becomes a straight strip, and the middle of each cap stays a disk at its real shape. All islands share one texel density and are packed into 0–1. The seams are found automatically and set to match the islands; you correct them by selecting a loop and marking it. Edit Mesh mode.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the operator search or the iOps pie menus next to UV Stripe.

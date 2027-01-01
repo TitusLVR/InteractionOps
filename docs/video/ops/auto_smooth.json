@@ -1,0 +1,38 @@
+{
+ "duration": 19.533,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Four rough parts",
+   "text": "Select them all. The IOPS TPS panel has buttons for the usual angles.",
+   "keys": [
+    "A",
+    "Shift + Mouse 4"
+   ]
+  },
+  {
+   "t": 4.4,
+   "title": "30 degrees for all",
+   "text": "Round faces are smooth, edges sharper than 30 degrees stay crisp.",
+   "keys": [
+    "30"
+   ]
+  },
+  {
+   "t": 5.8,
+   "title": "60 for the knob",
+   "text": "It has ten sides, 36 degrees apart, and is still faceted. The new angle replaces the old one, nothing piles up.",
+   "keys": [
+    "60"
+   ]
+  },
+  {
+   "t": 11.167,
+   "title": "The pump still looks wrong",
+   "text": "It was imported with bad custom normals, and no angle repairs them. Clear Custom Normals takes them off.",
+   "keys": [
+    "Clear Custom Normals"
+   ]
+  }
+ ]
+}

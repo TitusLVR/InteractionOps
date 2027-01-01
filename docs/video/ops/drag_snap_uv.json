@@ -1,0 +1,50 @@
+{
+ "duration": 17.467,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Panels that do not match",
+   "text": "The stripe should run around the cabinet. Each panel is its own UV island.",
+   "keys": []
+  },
+  {
+   "t": 2.067,
+   "title": "Corner to corner",
+   "text": "Click a corner of the selected island, then the corner where it belongs.",
+   "keys": [
+    "D",
+    "LMB"
+   ]
+  },
+  {
+   "t": 6.0,
+   "title": "Only one axis",
+   "text": "Y instead of the second click moves along V only. The stripe lines up, the island stays in its column.",
+   "keys": [
+    "Y"
+   ]
+  },
+  {
+   "t": 10.233,
+   "title": "Mark the place",
+   "text": "4 puts the 2D cursor on a UV point.",
+   "keys": [
+    "4"
+   ]
+  },
+  {
+   "t": 11.967,
+   "title": "Bring the island there",
+   "text": "1 moves the selection: the highlighted corner lands on the 2D cursor.",
+   "keys": [
+    "1"
+   ]
+  },
+  {
+   "t": 15.067,
+   "title": "One stripe",
+   "text": "The pattern runs over the edges of the cabinet.",
+   "keys": []
+  }
+ ]
+}

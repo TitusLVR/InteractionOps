@@ -1,0 +1,42 @@
+{
+ "duration": 15.067,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A duct with a mitred corner",
+   "text": "It should turn into a smooth bend. Two copies, so that you can compare.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "Blender's Bevel",
+   "text": "The cuts run along the mitre, with one small radius outside and inside. The bend gets too thick.",
+   "keys": [
+    "Ctrl + B"
+   ]
+  },
+  {
+   "t": 4.2,
+   "title": "Straight Bevel",
+   "text": "The same edges on the copy. Here the cuts are square to the duct.",
+   "keys": []
+  },
+  {
+   "t": 7.7,
+   "title": "Round it",
+   "text": "B fills the corner with a round bend, and the wheel sets the segments.",
+   "keys": [
+    "B",
+    "Wheel"
+   ]
+  },
+  {
+   "t": 10.333,
+   "title": "Confirm",
+   "text": "The duct keeps its width all the way round.",
+   "keys": [
+    "LMB"
+   ]
+  }
+ ]
+}

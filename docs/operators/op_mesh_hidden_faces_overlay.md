@@ -1,5 +1,7 @@
 # Hidden Faces Overlay
 
+<div class="iops-demo" data-demo="hidden_faces_overlay"></div>
+
 Toggles a live overlay that fills every face that cannot be seen from outside the model: faces inside a closed shell, faces buried in other geometry (a part pushed into another, a leftover cap inside a tube), back walls nobody can look at. They cost polygons and texture space and are never seen. A **Hidden** count of all marked faces appears in the iOps statistics overlay (red while faces need fixing, green at zero). The overlay sticks across object and mode switches until you toggle it off. Object Mode and Edit Mesh mode.
 
 - **Object Mode** — checks every mesh object visible in the viewport the overlay was turned on in, together. Selection does not matter. Local View (Isolate) is respected: only the isolated objects are checked and block the view, and hidden objects are left out. Modifiers are applied: what is rendered is what is checked.

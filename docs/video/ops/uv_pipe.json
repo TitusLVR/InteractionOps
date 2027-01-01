@@ -1,0 +1,49 @@
+{
+ "duration": 14.1,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Projected from above",
+   "text": "This pipe got its UVs from the top view. The squares smear down the sides and turn askew in the bends.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "One run",
+   "text": "The wall, the flanges and the end rings become straight islands of one density. The orange line is the wall's seam.",
+   "keys": []
+  },
+  {
+   "t": 3.2,
+   "title": "T: hide the seam",
+   "text": "T moves the lengthwise seam. Here it goes to the bottom of the pipe.",
+   "keys": [
+    "T"
+   ]
+  },
+  {
+   "t": 4.867,
+   "title": "Click a ring seam",
+   "text": "Point at a loop around the pipe and click. Each straight part becomes an island of its own.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 9.067,
+   "title": "W: turn the pattern",
+   "text": "The stripes go around the pipe instead of along it.",
+   "keys": [
+    "W"
+   ]
+  },
+  {
+   "t": 10.733,
+   "title": "Even on every side",
+   "text": "Finish with Space. The borders of the islands are marked as seams too.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

@@ -1,0 +1,67 @@
+{
+ "duration": 20.3,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One bolt, 3D cursor in the center",
+   "text": "The selected object is the source. The 3D cursor sets the center and the axis.",
+   "keys": []
+  },
+  {
+   "t": 1.3,
+   "title": "Run Radial Array",
+   "text": "Six copies appear as a live preview. Nothing is created yet.",
+   "keys": [
+    "iOps Pie"
+   ]
+  },
+  {
+   "t": 2.9,
+   "title": "Set the count",
+   "text": "Every wheel notch adds or removes one copy.",
+   "keys": [
+    "Ctrl + Wheel"
+   ]
+  },
+  {
+   "t": 5.0,
+   "title": "Drag the ring",
+   "text": "Grab the ring between two copies and pull to change the radius. The original stays put.",
+   "keys": [
+    "LMB drag"
+   ]
+  },
+  {
+   "t": 7.9,
+   "title": "Undo inside the tool",
+   "text": "Takes back the last change without leaving the operator.",
+   "keys": [
+    "Ctrl + Z"
+   ]
+  },
+  {
+   "t": 8.867,
+   "title": "Full circle or arc",
+   "text": "W cycles 360 / 180 / 90 / 45 degrees and the arc to the 3D cursor.",
+   "keys": [
+    "W"
+   ]
+  },
+  {
+   "t": 12.533,
+   "title": "Skip the slots you do not need",
+   "text": "Click a copy to lock its slot out. Click again to bring it back.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 15.333,
+   "title": "Apply",
+   "text": "The copies are created under one Empty. Move it and the whole array follows.",
+   "keys": [
+    "Enter"
+   ]
+  }
+ ]
+}

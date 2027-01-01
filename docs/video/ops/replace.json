@@ -1,0 +1,39 @@
+{
+ "duration": 12.0,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Greybox dummies",
+   "text": "Eight boxes, each with its own turn and size. The lamp is the source: click it last, so that it is active.",
+   "keys": []
+  },
+  {
+   "t": 1.6,
+   "title": "Swap them",
+   "text": "Every box becomes a copy of the active object. But that is the foot only: the lamp has three parts under one Empty.",
+   "keys": []
+  },
+  {
+   "t": 2.9,
+   "title": "Use Groups",
+   "text": "Now the whole lamp goes to every place, Empty and all its parts. It still takes the size of each box.",
+   "keys": [
+    "Use Groups"
+   ]
+  },
+  {
+   "t": 6.667,
+   "title": "Keep Scale",
+   "text": "Takes the size from the source: no more stretched lamps. The turn still comes from the boxes.",
+   "keys": [
+    "Keep Scale"
+   ]
+  },
+  {
+   "t": 8.8,
+   "title": "Done",
+   "text": "All lamps look at the middle, as the boxes did. Mode Add would have kept the boxes too.",
+   "keys": []
+  }
+ ]
+}

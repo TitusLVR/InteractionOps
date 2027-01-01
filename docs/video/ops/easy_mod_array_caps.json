@@ -1,0 +1,52 @@
+{
+ "duration": 12.267,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Plug, segment, plug",
+   "text": "Select both ends and a curve if you have one. The middle piece is the active object.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Place the cap origins",
+   "text": "X puts them one segment away on both sides, so that the ends will fit. Y and Z do it along the other axes.",
+   "keys": [
+    "X"
+   ]
+  },
+  {
+   "t": 3.567,
+   "title": "Add the array",
+   "text": "A adds the modifier with both caps filled in. F would swap the two ends.",
+   "keys": [
+    "A"
+   ]
+  },
+  {
+   "t": 4.733,
+   "title": "Set the count",
+   "text": "The end cap moves along. The cap objects stay where they are, as the source.",
+   "keys": [
+    "Numpad +",
+    "Numpad -"
+   ]
+  },
+  {
+   "t": 6.633,
+   "title": "Bend it along the curve",
+   "text": "C adds a Curve modifier and fits the array to the length of the curve. No more counting.",
+   "keys": [
+    "C"
+   ]
+  },
+  {
+   "t": 8.4,
+   "title": "Apply",
+   "text": "Both ends sit in their sockets. Change the curve, and the hose follows.",
+   "keys": [
+    "Enter"
+   ]
+  }
+ ]
+}

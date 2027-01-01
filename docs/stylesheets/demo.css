@@ -1,0 +1,60 @@
+/* Operator demo videos: docs/javascripts/demo.js */
+.iops-demo {
+  --demo-back: #1F2228; --demo-up: #383E48; --demo-line: #505766;
+  --demo-ink: #E0E0E0; --demo-soft: #B6B9BF; --demo-on: #36CC8F;
+  container-type: inline-size;
+  margin: 1em 0 1.5em;
+}
+.iops-demo button {
+  font-family: inherit; font-size: .7rem; font-weight: 500; line-height: 1.3;
+  cursor: pointer;
+}
+.iops-demo :focus-visible { outline: 2px solid #51AAFB; outline-offset: 2px; }
+.iops-demo__player {
+  background: var(--demo-back); color: var(--demo-soft);
+  border-radius: .3rem; overflow: hidden;
+}
+.iops-demo video { scroll-margin-top: 3.2rem; display: block; width: 100%; aspect-ratio: 16 / 9; background: #24282E; cursor: pointer; }
+
+.iops-demo__tabs, .iops-demo__controls { display: flex; flex-wrap: wrap; gap: .4rem; }
+.iops-demo__tabs { margin-bottom: .5rem; }
+.iops-demo__controls { padding: .3rem .6rem 0; }
+.iops-demo__tabs button, .iops-demo__controls button {
+  min-height: 1.9rem; padding: 0 .75rem; border-radius: .25rem; border: 1px solid var(--demo-line);
+}
+.iops-demo__tabs button { color: var(--md-default-fg-color--light); }
+.iops-demo__tabs button:hover { border-color: var(--md-primary-fg-color); }
+.iops-demo__tabs button[aria-pressed="true"] { border-color: var(--md-primary-fg-color); color: var(--md-primary-fg-color); }
+.iops-demo__controls button { background: var(--demo-up); color: var(--demo-ink); }
+.iops-demo__controls button:hover { background: var(--demo-line); }
+.iops-demo__controls button[aria-pressed="true"] { border-color: var(--demo-on); color: var(--demo-on); }
+.iops-demo__play { min-width: 4rem; }
+
+.iops-demo__bar { display: flex; gap: 3px; padding: .4rem .6rem 0; }
+.iops-demo__bar button { min-width: 0; padding: .4rem 0; }
+.iops-demo__bar i { display: block; height: 6px; border-radius: 3px; background: var(--demo-up); overflow: hidden; }
+.iops-demo__bar b { display: block; height: 100%; width: 0; background: var(--demo-on); }
+.iops-demo__bar button:hover i { background: var(--demo-line); }
+.iops-demo__bar button[data-loop] i { box-shadow: 0 0 0 1px var(--demo-on); }
+
+/* Room for two lines, so that the list does not jump from step to step. */
+.md-typeset .iops-demo__note { margin: .6rem .6rem 0; min-height: 3em; font-size: .75rem; line-height: 1.5; color: var(--demo-ink); }
+.md-typeset .iops-demo ol { list-style: none; margin: 0; padding: .3rem .3rem .4rem; }
+.md-typeset .iops-demo ol li { margin: 0; break-inside: avoid; }
+.iops-demo li button {
+  display: flex; justify-content: space-between; align-items: center; gap: .5rem;
+  width: 100%; min-height: 1.8rem; padding: .25rem .4rem; border-radius: .25rem;
+  text-align: left; color: var(--demo-soft);
+}
+.iops-demo li button:hover { background: #2C3037; }
+.iops-demo li button[aria-current="true"] { background: var(--demo-up); color: var(--demo-ink); }
+.iops-demo li button[data-loop] span { color: var(--demo-on); }
+.iops-demo li em { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: .2rem; font-style: normal; }
+.md-typeset .iops-demo kbd {
+  background: #2C3037; color: var(--demo-ink); border: 1px solid var(--demo-line); border-bottom-width: 2px; box-shadow: none;
+  border-radius: .2rem; padding: .05rem .3rem; font-family: inherit; font-size: .6rem; white-space: nowrap;
+}
+@container (min-width: 560px) {
+  .md-typeset .iops-demo ol { columns: 2; column-gap: .3rem; }
+  .md-typeset .iops-demo__note { min-height: 1.5em; }
+}

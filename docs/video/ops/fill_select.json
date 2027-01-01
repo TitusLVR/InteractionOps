@@ -1,0 +1,28 @@
+{
+ "duration": 12.667,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Draw a border",
+   "text": "A closed ring of faces, here with Ctrl + click from corner to corner.",
+   "keys": [
+    "LMB",
+    "Ctrl + LMB"
+   ]
+  },
+  {
+   "t": 5.167,
+   "title": "Point inside and fill",
+   "text": "The fill starts from the face under the mouse and stops at the selected faces. No click needed.",
+   "keys": [
+    "Mouseover Fill Select"
+   ]
+  },
+  {
+   "t": 7.567,
+   "title": "Add a loose part",
+   "text": "Without a border it takes everything that is connected, here the whole grip. The old selection stays.",
+   "keys": []
+  }
+ ]
+}

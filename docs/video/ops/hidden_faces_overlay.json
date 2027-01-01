@@ -1,0 +1,50 @@
+{
+ "duration": 16.133,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Parts pushed into each other",
+   "text": "The buried ends cost polygons and texture space, and nobody ever sees them.",
+   "keys": []
+  },
+  {
+   "t": 1.6,
+   "title": "Count them",
+   "text": "The overlay checks all visible objects together. The faces are inside, so only the counter shows them.",
+   "keys": []
+  },
+  {
+   "t": 3.3,
+   "title": "In Front",
+   "text": "Draws them over everything. A face that is only half buried is not marked.",
+   "keys": [
+    "In Front"
+   ]
+  },
+  {
+   "t": 5.1,
+   "title": "Live",
+   "text": "Pull the motor out: when the move stops, its faces are clear, because now they can be seen.",
+   "keys": [
+    "G",
+    "X"
+   ]
+  },
+  {
+   "t": 9.7,
+   "title": "Select and delete",
+   "text": "Select opens Edit Mode with only the hidden faces selected. X-Ray shows them inside.",
+   "keys": [
+    "Select Hidden Faces",
+    "Alt + Z",
+    "X"
+   ]
+  },
+  {
+   "t": 12.933,
+   "title": "Same from outside",
+   "text": "The counter is at zero, and the model looks as before.",
+   "keys": []
+  }
+ ]
+}

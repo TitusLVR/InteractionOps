@@ -1,5 +1,7 @@
 # UV Stripe
 
+<div class="iops-demo" data-demo="uv_stripe"></div>
+
 Unwraps each selected strip of faces into UV with as little stretch as it can: the strip is torn only where a tear lowers the stretch, and every piece is laid out with what you ask to be straight (its long sides, its ends), the layout itself chosen by measuring the stretch. Starting it (a key, the menu, the pie, the search) opens its interactive mode with the options UV Stripe was last used with: switch every option with a key and watch the result in the UV editor while the viewport shows the four sides of every piece, straight or free, and the faces whose UVs are still stretched (see *Stretched faces*); the straight sides are drawn bold, so you see which long side is kept straight, and in <kbd>V</kbd> a click on a long side of one strip makes it straight or free. An island that is no strip (a T, a fork, a slit) is cut into strips that are laid out as one (see *Islands that are no strip*). No UV editor work and no seams are needed: the seams are set to match the pieces. Edit Mesh mode.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the operator search or the Edit pie (UV group). There is one entry, *UV Stripe*: it always starts the interactive mode below. The former *UV Stripe (Interactive)* entry is folded into it (2026-11-24): a key or pie slot bound to it moves to *UV Stripe* on its own.

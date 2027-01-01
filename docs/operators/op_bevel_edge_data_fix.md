@@ -1,5 +1,7 @@
 # Bevel Edge Data Fix
 
+<div class="iops-demo" data-demo="bevel_edge_data_fix"></div>
+
 Restores seams, sharp edges, creases and bevel weights that a Bevel modifier destroys, by projecting them back onto the centre loop of each bevel strip. The tool builds a hidden pre-bevel copy, inserts the fix right after the Bevel, and lets you keep it live (procedural) or collapse it into the mesh. Requires a Bevel with an even segment count and profile 1.0. Object mode, active mesh with a Bevel modifier.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the iOps pie / operator search.

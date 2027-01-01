@@ -1,0 +1,42 @@
+{
+ "duration": 13.333,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Not every face is flat",
+   "text": "A few points of this cowl slipped. Warped faces shade badly and are hard to spot by eye.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "The overlay finds them",
+   "text": "The stronger the warp, the stronger the tint. The counter is in the iOps statistics.",
+   "keys": []
+  },
+  {
+   "t": 3.6,
+   "title": "It follows every move",
+   "text": "Push the point down. The tint fades, and it is gone when the faces are flat again.",
+   "keys": [
+    "G",
+    "Z"
+   ]
+  },
+  {
+   "t": 8.167,
+   "title": "Select the rest",
+   "text": "The Select button next to the overlay button picks every warped face.",
+   "keys": [
+    "Select Non-Planar Faces"
+   ]
+  },
+  {
+   "t": 9.367,
+   "title": "Triangles are always flat",
+   "text": "Split the selected faces with Ctrl + T, and the counter is at zero.",
+   "keys": [
+    "Ctrl + T"
+   ]
+  }
+ ]
+}

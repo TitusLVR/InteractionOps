@@ -1,0 +1,31 @@
+{
+ "duration": 11.267,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A mess of triangles",
+   "text": "An imported mudguard, all faces selected. The stripes are a second material.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "One click",
+   "text": "Everything is split and joined again into clean quads. But pairs joined across a stripe turned its edge into steps.",
+   "keys": []
+  },
+  {
+   "t": 3.3,
+   "title": "Compare Materials",
+   "text": "No pair is joined across a material border now. Only the edge of a stripe keeps its triangles.",
+   "keys": [
+    "Compare Materials"
+   ]
+  },
+  {
+   "t": 7.667,
+   "title": "Clean quads, straight stripes",
+   "text": "The same works for seams, sharp edges, UVs and color attributes.",
+   "keys": []
+  }
+ ]
+}

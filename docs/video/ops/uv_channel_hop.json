@@ -1,0 +1,29 @@
+{
+ "duration": 12.467,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Three UV maps, one model",
+   "text": "Usually you would pick them in the Data properties.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Hop to the next map",
+   "text": "The UVs, the texture on the model and the render map change together.",
+   "keys": []
+  },
+  {
+   "t": 3.7,
+   "title": "Seams follow",
+   "text": "They are marked again from the islands of the new map. Here two faces share one island: the line between them is gone.",
+   "keys": []
+  },
+  {
+   "t": 5.9,
+   "title": "Hop back",
+   "text": "In Adjust Last Operation: Hop to Previous. Turn Mark Seams off to keep your own seams.",
+   "keys": []
+  }
+ ]
+}

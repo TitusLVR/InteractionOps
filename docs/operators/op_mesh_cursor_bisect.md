@@ -1,6 +1,6 @@
 # Cursor Bisect
 
-![Cursor Bisect](../img/ops/op_mesh_cursor_bisect.png)
+<div class="iops-demo" data-demo="cursor_bisect:Basics, cursor_bisect_angles:At an angle, cursor_bisect_limits:Only a part"></div>
 
 Cuts the mesh with a plane anchored to the 3D cursor and aligned to the face and edge under the mouse. Snap the cut to vertices, edge midpoints, regular subdivisions or a typed distance from an edge end, then click to cut — stay in the tool and keep cutting. The Selection Bounds snap source slices a whole selection into equal parts edge-to-edge, whatever its topology. Bevel mode drops two parallel cuts at once, Fill mode cuts at every snap point along the highlighted edge, and new edges can be marked as seam / sharp / crease / bevel weight. Edit Mesh mode.
 

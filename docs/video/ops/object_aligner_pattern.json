@@ -1,0 +1,52 @@
+{
+ "duration": 16.633,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One of seven pads is equipped",
+   "text": "The clip with its bolts is selected. The pads are turned, mirrored and spread over two objects.",
+   "keys": []
+  },
+  {
+   "t": 1.6,
+   "title": "Reference and target",
+   "text": "First the object that carries the finished pad, then the other one.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 5.767,
+   "title": "Mark the pattern",
+   "text": "E switches to faces. Shift + LMB marks the whole pad under the clip, the clip itself is ignored.",
+   "keys": [
+    "E",
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 8.667,
+   "title": "Find the same pads",
+   "text": "E again searches both objects. Mirrored pads show in another color and get a mirrored clip.",
+   "keys": [
+    "E"
+   ]
+  },
+  {
+   "t": 10.533,
+   "title": "Skip one",
+   "text": "Click a match to leave it out, click it again to bring it back.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 12.767,
+   "title": "Confirm",
+   "text": "The five pads that are left get their clips, on the slope too.",
+   "keys": [
+    "Enter"
+   ]
+  }
+ ]
+}

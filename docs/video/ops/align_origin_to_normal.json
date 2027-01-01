@@ -1,0 +1,45 @@
+{
+ "duration": 16.5,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Origin in the wrong place",
+   "text": "The cartridge sits at a slant, but its origin is down in the floor and its axes are the world's.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "Pick a face",
+   "text": "F3 goes to face select. This face will give the new origin and the new axes.",
+   "keys": [
+    "F3",
+    "LMB"
+   ]
+  },
+  {
+   "t": 3.7,
+   "title": "Align the origin",
+   "text": "It jumps to the face. Z points straight out, X follows the longest edge. The part itself does not move.",
+   "keys": [
+    "Alt + F5"
+   ]
+  },
+  {
+   "t": 5.267,
+   "title": "Slide it out of the slot",
+   "text": "With the Local orientation, G and Z now move it exactly along the slot.",
+   "keys": [
+    "G",
+    "Z"
+   ]
+  },
+  {
+   "t": 9.2,
+   "title": "The slant is now a rotation",
+   "text": "Alt + R clears it, and the part is square to the world.",
+   "keys": [
+    "Alt + R"
+   ]
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 # Visual Origin
 
-![Visual Origin](../img/ops/op_object_visual_origin.png)
+<div class="iops-demo" data-demo="visual_origin"></div>
 
 Sets the origin of the selected objects by picking a point on a bounding cage. Run it, and a box with corners, edge midpoints, face centers and a body center appears around the active object; the point nearest your mouse lights up, and a click drops the origin there for the whole selection. No need to place the 3D cursor first — the cursor is put back where it was when you finish. Object Mode, needs an active mesh.
 

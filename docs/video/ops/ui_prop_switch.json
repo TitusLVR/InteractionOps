@@ -1,0 +1,39 @@
+{
+ "duration": 12.567,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "The wrong one is active",
+   "text": "Four parts are selected, the pivot is Active Element. Turned around the gripper, the arm leaves its joint.",
+   "keys": [
+    "R",
+    "Y"
+   ]
+  },
+  {
+   "t": 3.4,
+   "title": "Scroll through the selection",
+   "text": "The wheel hands the active role to the next part, and the selection stays as it is. The name is at the top left.",
+   "keys": [
+    "Ctrl + Alt + Win + Wheel"
+   ]
+  },
+  {
+   "t": 5.8,
+   "title": "The other way",
+   "text": "One step back, to the pin in the elbow. Small and buried parts need no click.",
+   "keys": [
+    "Ctrl + Alt + Win + Wheel"
+   ]
+  },
+  {
+   "t": 7.2,
+   "title": "Now it turns in the joint",
+   "text": "The same rotation, this time around the elbow pin.",
+   "keys": [
+    "R",
+    "Y"
+   ]
+  }
+ ]
+}

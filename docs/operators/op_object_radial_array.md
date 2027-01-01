@@ -1,6 +1,6 @@
 # Radial Array
 
-![Radial Array](../img/ops/op_object_radial_array.png)
+<div class="iops-demo" data-demo="radial_array:Bolts on a flange, radial_array_fan:Fan blades"></div>
 
 Arranges copies of the selected objects around a pivot with a live preview in the viewport. Choose a full circle or an arc, drag the radius, lock out individual slots you don't want, and pick between duplicates, instances or moving the originals into place. Use it instead of the Array modifier when you need a real rotational layout with per-copy control, or when the axis comes from the 3D cursor or the active object. Object Mode; the active object marks the first slot.
 

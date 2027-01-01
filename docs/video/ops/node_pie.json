@@ -1,0 +1,39 @@
+{
+ "duration": 20.733,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Paint over bare metal",
+   "text": "A noise mixes the two shaders. So far everything is a soft blend.",
+   "keys": []
+  },
+  {
+   "t": 1.1,
+   "title": "The next node in one move",
+   "text": "Stand on a node, press the hotkey, pick a direction. Map Range lands inside the wire, connected on both sides.",
+   "keys": [
+    "Ctrl + Alt + Shift + Q"
+   ]
+  },
+  {
+   "t": 4.533,
+   "title": "Tighten the range",
+   "text": "The soft blend turns into chips of paint.",
+   "keys": [
+    "Ctrl + Wheel"
+   ]
+  },
+  {
+   "t": 7.267,
+   "title": "Another node, another pie",
+   "text": "Texture Coordinate offers Mapping, again inside the wire. X scale 4: even chips, no long streaks.",
+   "keys": []
+  },
+  {
+   "t": 13.567,
+   "title": "Slots with a setting",
+   "text": "This Math node arrives as Multiply: a slider for the wear.",
+   "keys": []
+  }
+ ]
+}

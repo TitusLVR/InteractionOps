@@ -1,0 +1,52 @@
+{
+ "duration": 15.2,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A stand with tapered sides",
+   "text": "The top has to slope, and the sides have to stay flat.",
+   "keys": []
+  },
+  {
+   "t": 1.2,
+   "title": "Type the angle",
+   "text": "Each corner slides along its own edge, so no side bends. 20 is the real tilt.",
+   "keys": [
+    "0 - 9"
+   ]
+  },
+  {
+   "t": 3.267,
+   "title": "Choose the side that stays",
+   "text": "Click a dot: that side keeps its height, and the top rises from it.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 5.733,
+   "title": "Follow any wall",
+   "text": "A takes the direction from the face under the mouse, here the cut corner.",
+   "keys": [
+    "A"
+   ]
+  },
+  {
+   "t": 7.8,
+   "title": "Tilt in steps",
+   "text": "Alt + Wheel turns by 5 degrees. A click on the near dot makes the top face that corner.",
+   "keys": [
+    "Alt + Wheel",
+    "LMB"
+   ]
+  },
+  {
+   "t": 11.533,
+   "title": "Confirm",
+   "text": "The top now faces the cut corner, and every side is still one flat face.",
+   "keys": [
+    "Enter"
+   ]
+  }
+ ]
+}

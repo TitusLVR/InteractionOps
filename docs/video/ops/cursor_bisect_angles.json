@@ -1,0 +1,55 @@
+{
+ "duration": 19.067,
+ "steps": [
+  {
+   "t": 0.4,
+   "title": "Slanted faces work as they are",
+   "text": "The cut stands square to the face under the mouse, not to the world.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 4.133,
+   "title": "Lock the direction",
+   "text": "A keeps the cut direction while the mouse moves over other faces.",
+   "keys": [
+    "A"
+   ]
+  },
+  {
+   "t": 5.8,
+   "title": "Turn the cut",
+   "text": "Alt + Wheel turns it in steps. The step is a preference, here 15 degrees.",
+   "keys": [
+    "Alt + Wheel"
+   ]
+  },
+  {
+   "t": 9.233,
+   "title": "Snap to the whole body",
+   "text": "Shift + S takes the snap points from a box around the mesh, turned with the cut.",
+   "keys": [
+    "Shift + S",
+    "Ctrl + Wheel"
+   ]
+  },
+  {
+   "t": 13.2,
+   "title": "Slice it into equal parts",
+   "text": "With Fill Cut one click slices the body from end to end.",
+   "keys": [
+    "F",
+    "LMB"
+   ]
+  },
+  {
+   "t": 15.3,
+   "title": "Finish",
+   "text": "Space keeps the cuts.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

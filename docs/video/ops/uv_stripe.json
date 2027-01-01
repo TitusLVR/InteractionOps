@@ -1,0 +1,50 @@
+{
+ "duration": 14.0,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A road with a bend",
+   "text": "The top faces are selected. Their UVs come from a top view, so the stripes run across the road at any angle.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Straight, but torn",
+   "text": "Every piece is laid out straight now. A bend cannot unroll without stretch, so the road is torn at the bright lines.",
+   "keys": []
+  },
+  {
+   "t": 3.4,
+   "title": "A: along the road",
+   "text": "A turns the strips, and the pattern follows the road.",
+   "keys": [
+    "A"
+   ]
+  },
+  {
+   "t": 4.667,
+   "title": "Allow more stretch",
+   "text": "Alt + Wheel raises the Stretch Limit. The tears are gone and the road is one strip.",
+   "keys": [
+    "Alt",
+    "Wheel"
+   ]
+  },
+  {
+   "t": 7.467,
+   "title": "Cut it yourself",
+   "text": "Point at a cross edge and click to tear the strip there. Click again to mend it.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 10.933,
+   "title": "One line to the end",
+   "text": "Space keeps the result. The center line runs through both bends.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

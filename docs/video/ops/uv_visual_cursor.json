@@ -1,0 +1,47 @@
+{
+ "duration": 18.433,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Nine snap points",
+   "text": "The selection gets a cage: corners, edge middles, center. A click puts the 2D cursor on the highlighted one.",
+   "keys": [
+    "F4",
+    "LMB"
+   ]
+  },
+  {
+   "t": 4.133,
+   "title": "Drag to flip",
+   "text": "The label is mirrored on the model. Drag from the center: the long line is the mirror, the arrow picks U or V.",
+   "keys": [
+    "LMB drag"
+   ]
+  },
+  {
+   "t": 8.7,
+   "title": "Align the islands",
+   "text": "An edge middle moves every selected island along one axis only. The stripe is level, the spacing stays.",
+   "keys": [
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 13.1,
+   "title": "Or to the tile",
+   "text": "While Alt is held, the cage is the UDIM tile under the mouse. Here the islands drop to its lower edge.",
+   "keys": [
+    "Alt",
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 15.933,
+   "title": "Readable and level",
+   "text": "Esc leaves the tool and keeps the edits as one undo step.",
+   "keys": [
+    "Esc"
+   ]
+  }
+ ]
+}

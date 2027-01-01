@@ -1,0 +1,47 @@
+{
+ "duration": 19.133,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Fill single faces",
+   "text": "In face mode a click colors the face under the mouse, with a hard border.",
+   "keys": [
+    "3",
+    "Shift + R"
+   ]
+  },
+  {
+   "t": 4.167,
+   "title": "A hard brush",
+   "text": "Alt + Wheel changes the falloff. Constant paints a band without a soft edge.",
+   "keys": [
+    "R",
+    "Alt + Wheel"
+   ]
+  },
+  {
+   "t": 8.333,
+   "title": "Erase to the old color",
+   "text": "With Ctrl the brush brings back the colors from before the tool.",
+   "keys": [
+    "Ctrl + LMB"
+   ]
+  },
+  {
+   "t": 13.6,
+   "title": "Blur",
+   "text": "T turns the brush into a blur. The hard borders become soft where it passes.",
+   "keys": [
+    "T"
+   ]
+  },
+  {
+   "t": 16.567,
+   "title": "No mode switch",
+   "text": "All of this happened in Object Mode, and it is one undo step.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

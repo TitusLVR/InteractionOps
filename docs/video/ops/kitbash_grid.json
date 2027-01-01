@@ -1,0 +1,47 @@
+{
+ "duration": 21.833,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Nine loose parts",
+   "text": "Select them, the active one last: the grid starts next to it.",
+   "keys": []
+  },
+  {
+   "t": 1.4,
+   "title": "Columns are counted for you",
+   "text": "Three for nine parts. Align Z to Min, so tall and short parts share one floor.",
+   "keys": [
+    "Align Z"
+   ]
+  },
+  {
+   "t": 4.733,
+   "title": "A tidy grid",
+   "text": "Smallest first, with the same gap between all bounding boxes.",
+   "keys": []
+  },
+  {
+   "t": 6.667,
+   "title": "Another order",
+   "text": "Adjust Last Operation keeps every option: sort by height, by name, or start with the biggest.",
+   "keys": [
+    "Sort By"
+   ]
+  },
+  {
+   "t": 11.233,
+   "title": "Whole machines",
+   "text": "Every pump is a collection of three objects. One selected part of each is enough.",
+   "keys": []
+  },
+  {
+   "t": 13.133,
+   "title": "Operate on collections",
+   "text": "Now each pump moves as one block, and nothing is taken apart.",
+   "keys": [
+    "Collections"
+   ]
+  }
+ ]
+}

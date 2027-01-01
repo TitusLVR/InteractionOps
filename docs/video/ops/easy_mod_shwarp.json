@@ -1,0 +1,45 @@
+{
+ "duration": 20.2,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A flat sheet, a round tank",
+   "text": "Select the sheet, then the tank as the active one: that is the target.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "Offset",
+   "text": "The tiles drop straight down and lie exactly in the surface. An offset of 2 cm brings them out.",
+   "keys": [
+    "Offset"
+   ]
+  },
+  {
+   "t": 5.933,
+   "title": "Three parts at once",
+   "text": "Every selected mesh gets the modifier. But these nozzles are flattened onto the tank.",
+   "keys": [
+    "LMB",
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 11.567,
+   "title": "Use vertex groups",
+   "text": "Tick it, and only the first vertex group follows. Here that is the lower rim: the skirt takes the shape of the tank.",
+   "keys": [
+    "Use vertex groups"
+   ]
+  },
+  {
+   "t": 14.0,
+   "title": "It stays live",
+   "text": "Move the middle nozzle into the row: its skirt follows the tank all the way.",
+   "keys": [
+    "G",
+    "Y"
+   ]
+  }
+ ]
+}

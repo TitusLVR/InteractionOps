@@ -1,0 +1,34 @@
+{
+ "duration": 14.067,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One section and a path",
+   "text": "Select the mesh and the curve, in any order.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "One click",
+   "text": "The section moves to the start of the curve. Array and Curve modifiers are added and connected, and the joints are merged.",
+   "keys": []
+  },
+  {
+   "t": 3.4,
+   "title": "Find the path again",
+   "text": "The curve is buried in the track. Select only the track and run it again: now it picks the curve.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 6.033,
+   "title": "Reshape it",
+   "text": "Move a point: sections are added or taken away, so that the track always fits the path.",
+   "keys": [
+    "Tab",
+    "G"
+   ]
+  }
+ ]
+}

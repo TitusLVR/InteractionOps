@@ -1,5 +1,7 @@
 # Selection Sets
 
+<div class="iops-demo" data-demo="selection_sets"></div>
+
 ![Selection Sets](../img/ui/panels/panel_selection_sets.png)
 
 Save a selection under a name and bring it back any time. Works for vertices, edges and faces in Edit Mode and for objects in Object Mode. Sets survive undo, topology edits and file reload — if you delete part of a set, the rest still recalls. Edit Mode sets and Object Mode sets are kept in separate lists.

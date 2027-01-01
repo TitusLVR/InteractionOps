@@ -1,0 +1,46 @@
+{
+ "duration": 16.8,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "UVs on the model",
+   "text": "Three islands with different sizes and directions. Edit them here, without the UV editor.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "Rotate",
+   "text": "R turns the texture around the island center. Ctrl snaps the angle.",
+   "keys": [
+    "R",
+    "Ctrl"
+   ]
+  },
+  {
+   "t": 5.1,
+   "title": "Stitch the front",
+   "text": "Click an island, press E and pick an edge. The island takes the size and the direction of its neighbor.",
+   "keys": [
+    "E",
+    "LMB"
+   ]
+  },
+  {
+   "t": 9.467,
+   "title": "Stitch the top",
+   "text": "The same over the next edge.",
+   "keys": [
+    "E",
+    "LMB"
+   ]
+  },
+  {
+   "t": 13.833,
+   "title": "One pattern over three faces",
+   "text": "Size, direction and squares run on across both edges.",
+   "keys": [
+    "Space"
+   ]
+  }
+ ]
+}

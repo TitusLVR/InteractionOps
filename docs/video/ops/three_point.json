@@ -1,0 +1,57 @@
+{
+ "duration": 16.033,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A part and a slope",
+   "text": "The bottom of the bracket has to sit on the slanted face.",
+   "keys": []
+  },
+  {
+   "t": 1.1,
+   "title": "Pick a point on the part",
+   "text": "Here the center of its bottom face. Corners and edge midpoints snap too.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 3.333,
+   "title": "Pick where it goes",
+   "text": "The ghost shows the move. Nothing in the scene changes yet.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 5.667,
+   "title": "The faces meet",
+   "text": "The part turns onto the slope, its edge parallel to the edge of the slope.",
+   "keys": []
+  },
+  {
+   "t": 7.267,
+   "title": "Roll to another edge",
+   "text": "Alt + Wheel goes through the edges of the slope.",
+   "keys": [
+    "Alt + Wheel"
+   ]
+  },
+  {
+   "t": 9.867,
+   "title": "Flip it",
+   "text": "F turns the part over: faces meet, or face the same way.",
+   "keys": [
+    "F"
+   ]
+  },
+  {
+   "t": 11.7,
+   "title": "Apply",
+   "text": "A click finishes. The whole move is one undo step.",
+   "keys": [
+    "LMB"
+   ]
+  }
+ ]
+}

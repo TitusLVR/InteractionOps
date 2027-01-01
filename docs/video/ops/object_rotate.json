@@ -1,0 +1,52 @@
+{
+ "duration": 17.533,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Four bends, all turned wrong",
+   "text": "Select them together. No pivot and no gizmo to set up.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Arrow keys turn in place",
+   "text": "Right turns around Z. Every object turns around its own origin.",
+   "keys": [
+    "Right",
+    "Shift + Right"
+   ]
+  },
+  {
+   "t": 3.067,
+   "title": "Left turns around X",
+   "text": "Down turns around Y. This piece was turned by hand, so a 90 degree step leaves it crooked.",
+   "keys": [
+    "Left",
+    "Down"
+   ]
+  },
+  {
+   "t": 5.767,
+   "title": "Snap cleans it up",
+   "text": "It rounds the old rotation to whole steps first. One tick and the riser stands straight.",
+   "keys": [
+    "Snap"
+   ]
+  },
+  {
+   "t": 9.233,
+   "title": "Another step",
+   "text": "90 degrees is too much for the valve. Type 45, and the next press uses it too.",
+   "keys": [
+    "Right",
+    "Angle"
+   ]
+  },
+  {
+   "t": 14.333,
+   "title": "Done",
+   "text": "Each press is one undo step.",
+   "keys": []
+  }
+ ]
+}

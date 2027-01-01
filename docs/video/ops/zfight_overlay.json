@@ -1,0 +1,42 @@
+{
+ "duration": 13.267,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Flicker",
+   "text": "The hatch and the deck share one plane, so the viewport cannot decide which one is in front.",
+   "keys": []
+  },
+  {
+   "t": 1.8,
+   "title": "Faces that fight",
+   "text": "The overlay marks faces that lie in one plane and overlap. The crate only stands on the deck, so it stays clean.",
+   "keys": []
+  },
+  {
+   "t": 4.0,
+   "title": "Move it apart",
+   "text": "Lift the hatch a little. When the move ends, both highlights are gone.",
+   "keys": [
+    "G",
+    "Z"
+   ]
+  },
+  {
+   "t": 7.667,
+   "title": "And this one?",
+   "text": "Nothing to see from outside: each face of the valve is there twice. Select opens Edit Mode with them selected.",
+   "keys": [
+    "Select Z-Fighting Faces"
+   ]
+  },
+  {
+   "t": 9.167,
+   "title": "Merge the doubles",
+   "text": "By Distance leaves one copy, and the counter is at zero.",
+   "keys": [
+    "M"
+   ]
+  }
+ ]
+}

@@ -1,6 +1,6 @@
 # Three Point Rotation
 
-![Three Point Rotation](../img/ops/op_object_three_point_rotation.png)
+<div class="iops-demo" data-demo="three_point:Onto a slope, three_point_bridge:By points"></div>
 
 Place the selected objects by point pairs, one click per step: move a point onto a point, then optionally align a second pair and roll a third. The originals stay where they are while you work; a ghost of the selection shows each step live, and the click commits it. Nothing is added to the scene and the result is a single undo step. Object Mode; the active object drives, all selected objects (and collection instances) move rigidly with it.
 

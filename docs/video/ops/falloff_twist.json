@@ -1,0 +1,62 @@
+{
+ "duration": 16.633,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A field over the blade",
+   "text": "Shift + F fits a linear field. The colors show the weight: from nothing to full.",
+   "keys": [
+    "Shift + F"
+   ]
+  },
+  {
+   "t": 1.667,
+   "title": "Keep the root still",
+   "text": "Drag the Start handle up. Everything below it stays in place.",
+   "keys": [
+    "LMB drag"
+   ]
+  },
+  {
+   "t": 4.067,
+   "title": "Twist",
+   "text": "Rotate around Z: the tip turns the most, the root not at all.",
+   "keys": [
+    "R",
+    "Z"
+   ]
+  },
+  {
+   "t": 6.667,
+   "title": "Change the curve on the way",
+   "text": "The brackets switch the falloff curve while the rotation is still live.",
+   "keys": [
+    "]"
+   ]
+  },
+  {
+   "t": 8.733,
+   "title": "Taper",
+   "text": "The same field, now with Scale and without Z: the tip gets narrow.",
+   "keys": [
+    "S",
+    "Shift + Z"
+   ]
+  },
+  {
+   "t": 11.5,
+   "title": "Lean",
+   "text": "Move along X bends the blade to the side.",
+   "keys": [
+    "G",
+    "X"
+   ]
+  },
+  {
+   "t": 13.933,
+   "title": "One field, three moves",
+   "text": "A twisted, tapered fan blade with the root where it was.",
+   "keys": []
+  }
+ ]
+}

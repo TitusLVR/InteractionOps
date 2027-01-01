@@ -1,0 +1,47 @@
+{
+ "duration": 15.267,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Three tubes, two gaps",
+   "text": "The ends are open and do not meet. Only the long edges are needed.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "See where the edges would meet",
+   "text": "Each dot is a corner: two edges, carried on until they cross.",
+   "keys": []
+  },
+  {
+   "t": 2.8,
+   "title": "Add what is missing",
+   "text": "Shift + click takes in the forgotten edges and the last corner appears.",
+   "keys": [
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 6.7,
+   "title": "Weld",
+   "text": "The ends move there and become one: a mitred corner, no gap, no overlap.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 8.533,
+   "title": "Any angle",
+   "text": "The brace does not stand at 90 degrees. The mitre comes out right by itself.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 11.867,
+   "title": "One frame",
+   "text": "Three loose tubes are now one mesh with shared corners.",
+   "keys": []
+  }
+ ]
+}

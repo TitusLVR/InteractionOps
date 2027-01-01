@@ -1,6 +1,8 @@
 # Vert Fuse
 
-Closes T-junctions: for each selected vertex lying on or near another edge, splits that edge at the vertex and welds them together. Pick vertices by clicking, or press A to auto-detect all candidates within the tolerance. Preview first, then confirm. Edit Mesh mode.
+<div class="iops-demo" data-demo="vert_fuse"></div>
+
+Closes T-junctions: for each selected vertex lying on or near another edge, splits that edge at the vertex and welds them together. Pick vertices by clicking, or press A to auto-detect all candidates within the tolerance. Preview first, then confirm. To start, at least one selected vertex has to lie within the tolerance of an edge. Edit Mesh mode.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the iOps pie / operator search. Also available: iOps Pie › Vert Fuse.
 

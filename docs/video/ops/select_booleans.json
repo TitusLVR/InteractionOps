@@ -1,0 +1,65 @@
+{
+ "duration": 18.6,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Where are the cutters",
+   "text": "The bore and the slot are live Booleans, and the cutters are hidden. Select the housing.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 2.233,
+   "title": "Select Boolean Operands",
+   "text": "Every cutter of the housing is shown and selected, hidden ones too.",
+   "keys": [
+    "Select Boolean Operands"
+   ]
+  },
+  {
+   "t": 3.833,
+   "title": "Move a cutter",
+   "text": "The bore goes through the housing and the cover, so both change.",
+   "keys": [
+    "LMB",
+    "G",
+    "X"
+   ]
+  },
+  {
+   "t": 7.333,
+   "title": "Select Boolean Targets",
+   "text": "The way back: every object that this cutter cuts, here the housing and the cover.",
+   "keys": [
+    "Select Boolean Targets"
+   ]
+  },
+  {
+   "t": 8.733,
+   "title": "And once more",
+   "text": "The operands of both parts. The cover takes its bolt holes from a collection, they come too. H hides them again.",
+   "keys": [
+    "Select Boolean Operands",
+    "H"
+   ]
+  },
+  {
+   "t": 10.8,
+   "title": "Select Mirror Objects",
+   "text": "The left bracket is a mirrored copy and stands off. This finds the hidden empty it is mirrored around.",
+   "keys": [
+    "Select Mirror Objects"
+   ]
+  },
+  {
+   "t": 13.533,
+   "title": "Nudge the empty",
+   "text": "Move it, and the bracket closes up to the housing.",
+   "keys": [
+    "G",
+    "X"
+   ]
+  }
+ ]
+}

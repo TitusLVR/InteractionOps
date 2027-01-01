@@ -1,6 +1,8 @@
 # Convert Selection
 
-Three shortcuts that switch to vertex, edge or face select mode while converting the current selection the way you usually want it. Going to vertices keeps every endpoint; going to edges expands from vertices but collapses faces to their outline; going to faces promotes verts and edges to the faces they fully define. Edit Mesh mode.
+<div class="iops-demo" data-demo="convert_selection"></div>
+
+Three shortcuts that switch to vertex, edge or face select mode while converting the current selection the way you usually want it. Going to vertices keeps every endpoint. Going to edges takes every edge that touches the selected vertices, or all edges of the selected faces. Going to faces takes every face that touches the selection. Edit Mesh mode.
 
 **Hotkey:**
 - To Vertices — <kbd>Alt</kbd>+<kbd>F1</kbd>

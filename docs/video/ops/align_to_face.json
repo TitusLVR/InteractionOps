@@ -1,0 +1,64 @@
+{
+ "duration": 15.367,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "An import at a random angle",
+   "text": "Its rotation reads zero, so there is nothing to clear. Pick the face that should be square: the base.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 2.533,
+   "title": "Run it",
+   "text": "The whole object turns until the face looks along world Z. Its position stays.",
+   "keys": [
+    "F5"
+   ]
+  },
+  {
+   "t": 4.0,
+   "title": "Press again to flip",
+   "text": "The same axis key turns the face the other way: the block stands on its base.",
+   "keys": [
+    "Z"
+   ]
+  },
+  {
+   "t": 5.267,
+   "title": "Turn it edge by edge",
+   "text": "Every notch takes the next edge of the face as the direction. It is highlighted.",
+   "keys": [
+    "Wheel"
+   ]
+  },
+  {
+   "t": 6.8,
+   "title": "Another axis",
+   "text": "Y turns the base to the wall. One more edge, and the bore points along the shaft.",
+   "keys": [
+    "Y",
+    "Wheel"
+   ]
+  },
+  {
+   "t": 9.3,
+   "title": "Push it to the wall",
+   "text": "Shift + Y picks the axis to move along, each notch with Shift is 0.5. Two of them, and the base touches the wall.",
+   "keys": [
+    "Shift + Y",
+    "Shift + Wheel"
+   ]
+  },
+  {
+   "t": 11.567,
+   "title": "Confirm",
+   "text": "Left click keeps the new place, right click would have brought the old one back. Then Esc leaves Edit Mode.",
+   "keys": [
+    "LMB",
+    "Esc"
+   ]
+  }
+ ]
+}

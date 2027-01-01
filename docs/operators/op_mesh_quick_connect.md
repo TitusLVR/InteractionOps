@@ -1,6 +1,6 @@
 # Quick Connect
 
-![Quick Connect](../img/ops/op_mesh_quick_connect.png)
+<div class="iops-demo" data-demo="quick_connect"></div>
 
 Cuts an edge between two vertices in one drag: press on the first vertex, drag to the second, release. The tool stays active so you can keep connecting, and Esc rolls back everything from the session. Hold A over a face to split one of its edges and connect to the new vertex. Edit Mesh mode.
 

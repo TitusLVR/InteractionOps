@@ -1,5 +1,7 @@
 # Vertex Paint Brush
 
+<div class="iops-demo" data-demo="vertex_paint"></div>
+
 Paints vertex colors with a brush directly in Edit Mesh or Object mode — no switch to Vertex Paint mode. The brush shares its settings with Blender's own Vertex Paint tool (radius, strength, color, falloff curve and the unified paint settings), while the stroke itself is applied by iOps: a ray against the object's base mesh, the vertices inside the radius, a falloff-weighted blend into the active color attribute. Works on POINT and CORNER color attributes (Float or Byte); a `Color` attribute is created when the mesh has none.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the operator search. Also available: Vertex Color widget › Paint Brush (the colored swatches start the brush with that color).

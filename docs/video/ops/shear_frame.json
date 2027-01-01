@@ -1,0 +1,54 @@
+{
+ "duration": 18.7,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "A rail with a crooked end",
+   "text": "One face is all it takes to build a frame from it.",
+   "keys": []
+  },
+  {
+   "t": 1.1,
+   "title": "Square it",
+   "text": "R sets the end square to the edges that lead to it.",
+   "keys": [
+    "R"
+   ]
+  },
+  {
+   "t": 2.467,
+   "title": "Cut a mitre",
+   "text": "One click on the upper dot: 45 degrees, and the upper side keeps its length.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 4.4,
+   "title": "Extrude round the corner",
+   "text": "E starts the next piece with the mirrored mitre. Drag the arrow.",
+   "keys": [
+    "E",
+    "LMB drag"
+   ]
+  },
+  {
+   "t": 8.033,
+   "title": "The next corner, another angle",
+   "text": "Pick the side and type the angle: 30 turns the rail by 60 degrees.",
+   "keys": [
+    "LMB",
+    "0 - 9"
+   ]
+  },
+  {
+   "t": 14.267,
+   "title": "A square end",
+   "text": "R again, and Enter finishes the rail.",
+   "keys": [
+    "R",
+    "Enter"
+   ]
+  }
+ ]
+}

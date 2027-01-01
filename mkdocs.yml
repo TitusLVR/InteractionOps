@@ -70,6 +70,10 @@ plugins:
 
 extra_css:
   - stylesheets/extra.css
+  - stylesheets/demo.css
+
+extra_javascript:
+  - javascripts/demo.js
 
 extra:
   social:

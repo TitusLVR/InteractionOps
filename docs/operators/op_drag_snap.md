@@ -1,6 +1,6 @@
 # Drag Snap
 
-![Drag Snap](../img/ops/op_drag_snap.png)
+<div class="iops-demo" data-demo="drag_snap"></div>
 
 Point-to-point move for objects, without entering Edit Mode. Hover a mesh, click the point you want to move from, then click the point you want to land on — the whole selection is moved by that offset. Each click snaps to a vertex, a point on an edge, an edge middle or a face center, chosen by the modifier held at that click, so a vertex can land on an edge, a face center on a face center, and so on. Use it to butt kit pieces together precisely in Object Mode.
 

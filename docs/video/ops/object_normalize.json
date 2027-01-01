@@ -1,0 +1,41 @@
+{
+ "duration": 14.7,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Almost in place",
+   "text": "Nine storage units, placed by eye. Look at the numbers of the active one.",
+   "keys": []
+  },
+  {
+   "t": 1.9,
+   "title": "Up Arrow rounds them",
+   "text": "Location, rotation and dimensions of every selected object, to two digits.",
+   "keys": [
+    "Up Arrow"
+   ]
+  },
+  {
+   "t": 4.167,
+   "title": "Precision 0",
+   "text": "Whole meters and whole degrees: the gaps close, and the units stand in line.",
+   "keys": [
+    "Precision"
+   ]
+  },
+  {
+   "t": 8.533,
+   "title": "Dimensions off",
+   "text": "Keeps the scale of the objects. Places are round, but the gaps from the wrong sizes stay.",
+   "keys": [
+    "Dimensions"
+   ]
+  },
+  {
+   "t": 11.9,
+   "title": "Done",
+   "text": "A clean block on the grid.",
+   "keys": []
+  }
+ ]
+}

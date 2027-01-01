@@ -1,0 +1,44 @@
+{
+ "duration": 14.0,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "One side is mirrored",
+   "text": "By a negative scale. It looks fine here and makes trouble later, in an export or a bake.",
+   "keys": []
+  },
+  {
+   "t": 1.7,
+   "title": "Red means negative",
+   "text": "Arms, rotors that only inherit it from their arm, and the landing gear, a collection instance.",
+   "keys": []
+  },
+  {
+   "t": 4.0,
+   "title": "It is live",
+   "text": "Mirror a rotor so that it spins the other way, and it turns red at once.",
+   "keys": [
+    "Ctrl + M",
+    "X"
+   ]
+  },
+  {
+   "t": 7.233,
+   "title": "Apply the scale",
+   "text": "The mirrored shape goes into the mesh, the scale is positive and the tint is gone.",
+   "keys": [
+    "Ctrl + A"
+   ]
+  },
+  {
+   "t": 8.733,
+   "title": "Turn the instance",
+   "text": "The scale of a collection instance cannot be applied. Clear it, then turn the gear half around.",
+   "keys": [
+    "Alt + S",
+    "R",
+    "Z"
+   ]
+  }
+ ]
+}

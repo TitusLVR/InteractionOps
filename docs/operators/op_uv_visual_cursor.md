@@ -1,10 +1,10 @@
 # UV Visual Cursor
 
-![UV Visual Cursor](../img/ops/op_uv_visual_cursor.png)
+<div class="iops-demo" data-demo="uv_visual_cursor"></div>
 
 Place the UV Editor's 2D cursor on a snap point of the selection's bounding box — the UV counterpart of Visual Origin. A nine-point cage (corners, edge midpoints, centre) is drawn around the selected UVs; hover to highlight a point and click to set the cursor there. Hold <kbd>Alt</kbd> to snap to the UDIM tile under the mouse instead. Drag from a point to flip the selection over it along U or V. Edit Mode, UV Editor.
 
-**Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from operator search.
+**Hotkey:** <kbd>F4</kbd> in the UV Editor (see [Modes](op_modes.md)). Otherwise assign a key in *Preferences › iOps › Keymaps* or run it from operator search.
 
 ## Controls
 | Key | Action |
@@ -15,6 +15,7 @@ Place the UV Editor's 2D cursor on a snap point of the selection's bounding box 
 | Numpad <kbd>1</kbd>–<kbd>9</kbd> | Set the 2D cursor to that cage point directly |
 | <kbd>Shift</kbd>+<kbd>LMB</kbd> | Align the selected islands to the highlighted point |
 | <kbd>Shift</kbd>+Numpad <kbd>1</kbd>–<kbd>9</kbd> | Align the selected islands to that cage point |
+| Arrow keys | Move the selected UVs by one whole tile |
 | <kbd>X</kbd> / <kbd>Y</kbd> | Freeze U / freeze V while aligning |
 | <kbd>Alt</kbd> (hold) | Tile mode: cage follows the UDIM tile under the mouse |
 | <kbd>MMB</kbd> / Wheel | Pan / zoom |

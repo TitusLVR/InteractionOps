@@ -1,0 +1,44 @@
+{
+ "duration": 21.267,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Five lamps, one collection",
+   "text": "Each lamp is an instance, and its head is an instance inside it.",
+   "keys": []
+  },
+  {
+   "t": 1.3,
+   "title": "Edit it where it stands",
+   "text": "Select any lamp and press the collection icon in the header. Its original parts appear right there, the other lamps hide.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 5.033,
+   "title": "Change the post",
+   "text": "Move the collar up to the arm. New objects would join the collection too.",
+   "keys": [
+    "G",
+    "Z"
+   ]
+  },
+  {
+   "t": 8.333,
+   "title": "Go one level deeper",
+   "text": "Select the lamp head. Open Nested, the third icon, opens its own collection.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 14.367,
+   "title": "Stop, and Stop again",
+   "text": "The red icon closes one level at a time. Every lamp has the new collar and the wide head.",
+   "keys": [
+    "LMB"
+   ]
+  }
+ ]
+}

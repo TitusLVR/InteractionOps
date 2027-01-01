@@ -1,0 +1,39 @@
+{
+ "duration": 11.6,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "An edge loop",
+   "text": "You want the faces along it. Blender's own face mode, key 3, drops it: no face is complete.",
+   "keys": [
+    "Alt + LMB",
+    "3"
+   ]
+  },
+  {
+   "t": 3.567,
+   "title": "To Faces",
+   "text": "Takes every face that touches the selection, a band on both sides of the loop.",
+   "keys": [
+    "Alt + F3"
+   ]
+  },
+  {
+   "t": 4.833,
+   "title": "Use it",
+   "text": "For example, raise the band to a rib.",
+   "keys": [
+    "Alt + E"
+   ]
+  },
+  {
+   "t": 6.867,
+   "title": "To Edges, To Vertices",
+   "text": "Going down keeps everything: all edges of the band, then all its points.",
+   "keys": [
+    "Alt + F2",
+    "Alt + F1"
+   ]
+  }
+ ]
+}

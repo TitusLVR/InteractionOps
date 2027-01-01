@@ -1,6 +1,6 @@
 # Visual UV
 
-![Visual UV](../img/ops/op_mesh_visual_uv.png)
+<div class="iops-demo" data-demo="visual_uv"></div>
 
 Edit UV islands directly on the model in the 3D Viewport. The session starts with the islands on the selected faces; click any other visible island to work on it instead, or Shift-click to add or remove islands, just like face selection. Selected islands are colour-coded and the active one shows a bounding box with handles, a pivot and a rotation knob; grab, rotate, scale, flip, align, randomise or unwrap them without opening the UV Editor. Edit Mesh mode with faces selected.
 
@@ -35,7 +35,7 @@ The same tool also runs in the UV Editor (see [In the UV Editor](#in-the-uv-edit
 | <kbd>U</kbd> / <kbd>Ctrl</kbd>+<kbd>U</kbd> | Unwrap the active island / all selected islands |
 | <kbd>Shift</kbd>+<kbd>U</kbd> / <kbd>Shift</kbd>+<kbd>M</kbd> | Cycle the unwrap method / toggle Keep Mirror |
 | <kbd>T</kbd> | Straighten the UV edge chain under the cursor |
-| <kbd>E</kbd> | Stitch: click a source edge, then move the mouse; the island is scaled, rotated and moved live onto the nearest edge of any other UV island (selected or not). <kbd>LMB</kbd> confirms, <kbd>RMB</kbd> cancels, hold <kbd>Shift</kbd> to land on the same side (overlap) |
+| <kbd>E</kbd> | Stitch: click a source edge, then move the mouse; the island is scaled, rotated and moved live onto the nearest edge of any other UV island (selected or not). <kbd>LMB</kbd> confirms, <kbd>RMB</kbd> cancels, <kbd>Shift</kbd> switches to the same side (overlap) and back, <kbd>Ctrl</kbd> keeps the scale and back |
 | <kbd>Q</kbd> | Clean view: hide overlays |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Z</kbd> | Undo / redo inside the session |
 | <kbd>RMB</kbd> | Cancel the current transform |

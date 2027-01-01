@@ -1,12 +1,12 @@
 # Extrude (Keep Edge Data)
 
-![Extrude (Keep Edge Data)](../img/ops/op_mesh_extrude_ex.png)
+<div class="iops-demo" data-demo="extrude_ex"></div>
 
 Extrudes like Blender's E, but carries sharp, bevel weight and crease from the original edges onto the new side edges, so hard edges stay hard after you extend a shape. It also continues marks from neighbouring marked edges that the new side edges line up with. Faces extrude along the normal; edges and vertices extrude freely. Edit Mesh mode.
 
 Three flavours are added to the <kbd>Alt</kbd>+<kbd>E</kbd> extrude menu: **Extrude (Keep Edge Data)**, **Extrude Along Normals (Keep Edge Data)** and **Extrude Individual Faces (Keep Edge Data)**.
 
-**Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the iOps pie / operator search. A good place for it is the native <kbd>E</kbd>.
+**Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the <kbd>Alt</kbd>+<kbd>E</kbd> menu / operator search. A good place for it is the native <kbd>E</kbd>.
 
 ## Controls
 | Key | Action |

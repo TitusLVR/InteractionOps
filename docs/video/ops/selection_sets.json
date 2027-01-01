@@ -1,0 +1,58 @@
+{
+ "duration": 22.633,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Eight bolts, picked once",
+   "text": "Picking them again would take many clicks. The plus in the panel saves the selection as a set.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 2.533,
+   "title": "Give it a name",
+   "text": "Edit the name right in the list. The number shows how many faces it holds.",
+   "keys": [
+    "Enter"
+   ]
+  },
+  {
+   "t": 5.1,
+   "title": "A set knows its mode",
+   "text": "The rim was saved as edges. Select Set brings it back in Edge mode, the bolts in Face mode.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 10.733,
+   "title": "Take one bolt out",
+   "text": "Shift + L drops the bolt under the cursor. Replace writes the new selection into the set: 56 faces.",
+   "keys": [
+    "Shift",
+    "L",
+    "LMB"
+   ]
+  },
+  {
+   "t": 13.933,
+   "title": "All but the bolts",
+   "text": "Sets combine with any selection. Here A selects everything and Subtract takes the set away.",
+   "keys": [
+    "A",
+    "LMB"
+   ]
+  },
+  {
+   "t": 16.833,
+   "title": "The other seven",
+   "text": "Select Set picks them all at once, and they come up together.",
+   "keys": [
+    "LMB",
+    "G",
+    "Z"
+   ]
+  }
+ ]
+}

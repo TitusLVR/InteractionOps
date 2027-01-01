@@ -1,0 +1,47 @@
+{
+ "duration": 16.967,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "No point where you need it",
+   "text": "The hose runs straight through a pipe, and its span has no control point to lift.",
+   "keys": []
+  },
+  {
+   "t": 1.5,
+   "title": "Preview the cuts",
+   "text": "The wheel sets the number. Every selected segment gets that many points, which is too many here.",
+   "keys": [
+    "F2",
+    "Wheel"
+   ]
+  },
+  {
+   "t": 4.3,
+   "title": "Cut one span only",
+   "text": "Select the two points on both sides of the pipe. Only the segment between them is cut.",
+   "keys": [
+    "LMB",
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 7.533,
+   "title": "Scroll and click",
+   "text": "Three cuts: one point to lift, and one on each side to hold the hose in place.",
+   "keys": [
+    "Wheel",
+    "LMB"
+   ]
+  },
+  {
+   "t": 10.467,
+   "title": "Use the new point",
+   "text": "The shape did not change with the cut, so now you lift only the middle.",
+   "keys": [
+    "G",
+    "Z"
+   ]
+  }
+ ]
+}

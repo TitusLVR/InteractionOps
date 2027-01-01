@@ -1,0 +1,48 @@
+{
+ "duration": 20.067,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Half a bracket, still rough",
+   "text": "Line Up pulls a chain of edges straight. Its ends stay, the spacing keeps its proportions.",
+   "keys": [
+    "LMB",
+    "Ctrl + LMB",
+    "Line Up"
+   ]
+  },
+  {
+   "t": 4.367,
+   "title": "Equalize makes circles",
+   "text": "On a closed chain the points go onto a circle, evenly spaced. Both rims at once.",
+   "keys": [
+    "Equalize"
+   ]
+  },
+  {
+   "t": 6.667,
+   "title": "Put On",
+   "text": "Select the foot of a loose part, then the face it belongs on.",
+   "keys": [
+    "LMB",
+    "Shift + LMB"
+   ]
+  },
+  {
+   "t": 11.667,
+   "title": "Turn angle",
+   "text": "Spins the part on its new place.",
+   "keys": [
+    "Turn angle"
+   ]
+  },
+  {
+   "t": 14.933,
+   "title": "Mirror",
+   "text": "Select the cut face. The half is copied across it and welded, the face in between is gone.",
+   "keys": [
+    "Mirror"
+   ]
+  }
+ ]
+}

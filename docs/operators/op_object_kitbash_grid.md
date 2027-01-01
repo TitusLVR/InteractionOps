@@ -1,10 +1,10 @@
 # KitBash Grid
 
-![KitBash Grid](../img/ops/op_object_kitbash_grid.png)
+<div class="iops-demo" data-demo="kitbash_grid"></div>
 
 Sorts the selected objects by size or name and lays them out in a neat row or grid, starting from the active object. Bounding boxes never overlap, so a pile of kitbash parts or props becomes an evenly spaced, easy-to-browse layout without measuring anything. Object Mode.
 
-**Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the iOps pie / operator search. Also available: iOps Pie › **Grid** and **to Center**.
+**Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*, or run it from the iOps pie / operator search. Also available: iOps Pie › **Grid** and **Grid to Center**. A dialog with the options opens first.
 
 ## Options
 - **Operate On** — arrange individual objects, or treat each object's collection as one unit.
@@ -15,5 +15,6 @@ Sorts the selected objects by size or name and lays them out in a neat row or gr
 - **Sort By / Align X, Y, Z** — order by volume, dimensions or name (normal or reversed), and which side of each bounding box lines up (min, center, max).
 
 ## Tips
-- The active object sets the starting point and the height reference; make the anchor active last.
+- The active object sets the starting point and the height reference: the layout begins just past its edge, and the active object moves into the layout too.
+- Align Z is Center by default. Set it to Min to stand parts of different height on one floor.
 - Selecting only empties arranges them by the combined size of their mesh children.

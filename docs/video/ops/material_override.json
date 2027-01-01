@@ -1,0 +1,45 @@
+{
+ "duration": 15.3,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Four materials",
+   "text": "One list shows every material in the file. A click puts it on everything you see.",
+   "keys": [
+    "Material Override"
+   ]
+  },
+  {
+   "t": 2.5,
+   "title": "Clay",
+   "text": "Only the shape is left, for a look at the form or a quick clay render.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 5.033,
+   "title": "UV checker",
+   "text": "Squares everywhere, but long stripes on the tank: its UVs are squeezed.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 7.767,
+   "title": "Any material works",
+   "text": "Polished steel on all parts shows how the light runs over them.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 10.2,
+   "title": "Clear",
+   "text": "Every part has its own material again, nothing was reassigned. The override belongs to the view layer, so another layer can keep its own.",
+   "keys": [
+    "Clear"
+   ]
+  }
+ ]
+}

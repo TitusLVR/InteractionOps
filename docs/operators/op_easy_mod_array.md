@@ -1,10 +1,10 @@
 # Easy Mod — Array
 
-![Easy Mod — Array](../img/ops/op_easy_mod_array.png)
+<div class="iops-demo" data-demo="easy_mod_array_caps:Array Caps, easy_mod_array_curve:Array Curve"></div>
 
 Two shortcuts for setting up Array modifiers in Object Mode. **Array Caps** is interactive: select a middle piece (active), one or two cap pieces and optionally a curve, and it builds a capped array with the cap origins snapped to the ends. **Array Curve** is one click: select a mesh and a curve, and you get an Array fitted to the curve plus a Curve modifier.
 
-**Hotkey:** Not bound by default — run both from the iOps Pie › *Easy Modifier - Array Caps* / *Easy Modifier - Array Curve*, or from operator search.
+**Hotkey:** Not bound by default — run both from the iOps Pie › *Easy Array Caps* / *Easy Array Curve*, or from operator search.
 
 ## Controls (Array Caps)
 | Key | Action |
@@ -27,7 +27,8 @@ Two shortcuts for setting up Array modifiers in Object Mode. **Array Caps** is i
 - **Deformation Axis** — which axis of the mesh runs along the curve.
 
 ## Tips
-- Array Caps needs exactly 3 or 4 selected objects: middle (active), caps, optional curve.
+- Array Caps needs exactly 3 or 4 selected objects: middle (active), caps, optional curve. A single cap becomes the start cap.
+- Array Curve uses the Array and Curve modifiers the mesh already has and adds only what is missing.
 - Run Array Curve with only the arrayed mesh selected to jump to the curve that drives it.
 
 ## HUD (Array Caps)

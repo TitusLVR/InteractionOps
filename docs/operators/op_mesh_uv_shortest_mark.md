@@ -1,6 +1,6 @@
 # UV Shortest Mark
 
-![UV Shortest Mark](../img/ops/op_mesh_uv_shortest_mark.png)
+<div class="iops-demo" data-demo="uv_shortest_mark"></div>
 
 Marks seams, sharp edges, crease or bevel weight along the shortest path across the mesh, stopping at barrier edges you already marked. In **Build** mode click a start vertex and then a target to lay down a chain; in **Direction** mode hover an edge and the path runs forward until it hits a barrier. Tune the route with flow, smoothing, curvature and arch, or re-route all existing marks through smoother edges. Edit Mesh mode.
 
@@ -28,7 +28,7 @@ Marks seams, sharp edges, crease or bevel weight along the shortest path across 
 | <kbd>MMB</kbd> / <kbd>Wheel</kbd> | Navigate the viewport |
 | <kbd>Tab</kbd> | Show / hide More Options in the HUD |
 | <kbd>H</kbd> | Show / hide the help legend (every key of the tool, collapsed at the start) |
-| <kbd>Space</kbd> / <kbd>Enter</kbd> | Finish |
+| <kbd>Space</kbd> | Finish |
 | <kbd>Esc</kbd> | Cancel |
 
 ## HUD

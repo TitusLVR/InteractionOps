@@ -1,0 +1,44 @@
+{
+ "duration": 16.7,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Four equal seals",
+   "text": "One curve object with four Bezier splines. Three of them get another type.",
+   "keys": []
+  },
+  {
+   "t": 1.0,
+   "title": "F1: Poly",
+   "text": "Select a spline and press F1: straight lines from point to point. The others stay as they are.",
+   "keys": [
+    "F3",
+    "F1"
+   ]
+  },
+  {
+   "t": 4.733,
+   "title": "Use handles",
+   "text": "With A on, every handle becomes a point too. The same F1 now keeps the width of each lobe.",
+   "keys": [
+    "A",
+    "F1"
+   ]
+  },
+  {
+   "t": 9.133,
+   "title": "F3: NURBS",
+   "text": "Run it twice: first Poly, then NURBS. The points now only pull on the line, so the star turns soft.",
+   "keys": [
+    "F1",
+    "F3"
+   ]
+  },
+  {
+   "t": 14.0,
+   "title": "Same points, four shapes",
+   "text": "Poly and Poly with handles in front, NURBS and the untouched Bezier behind.",
+   "keys": []
+  }
+ ]
+}

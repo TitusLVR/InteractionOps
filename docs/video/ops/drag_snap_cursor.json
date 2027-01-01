@@ -1,0 +1,44 @@
+{
+ "duration": 12.967,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "The cursor is the handle",
+   "text": "The door and its grip are selected. The 3D cursor marks where to grab and where to go.",
+   "keys": []
+  },
+  {
+   "t": 1.6,
+   "title": "Hold Q: the first point",
+   "text": "Drag the cursor to the hinge corner of the door. It jumps to the nearest vertex; let go to place it.",
+   "keys": [
+    "Q"
+   ]
+  },
+  {
+   "t": 3.667,
+   "title": "Hold Q: the second point",
+   "text": "Between the points you can orbit the view. Then drag on to the corner of the opening.",
+   "keys": [
+    "Q"
+   ]
+  },
+  {
+   "t": 5.733,
+   "title": "Q once more",
+   "text": "The whole selection moves by that distance. Corner meets corner, and nothing turns.",
+   "keys": [
+    "Q"
+   ]
+  },
+  {
+   "t": 7.0,
+   "title": "The cursor stays on the hinge",
+   "text": "With the pivot set to 3D Cursor the door opens around that corner at once.",
+   "keys": [
+    "R",
+    "Z"
+   ]
+  }
+ ]
+}

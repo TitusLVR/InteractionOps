@@ -1,6 +1,6 @@
 # Inset
 
-![Inset](../img/ops/op_mesh_inset.png)
+<div class="iops-demo" data-demo="inset"></div>
 
 Insets the selected faces without the flipped or overlapping geometry the regular inset produces when pushed too far. Every boundary edge moves inward at the same speed; where opposite sides meet, the region cleanly collapses into a ridge or a point instead of self-intersecting. Drag for thickness, hold Ctrl for depth, or type exact values. Edit Mesh mode.
 

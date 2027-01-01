@@ -1,0 +1,38 @@
+{
+ "duration": 22.033,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Color a face",
+   "text": "One click in the Vertex Color widget fills the selection.",
+   "keys": [
+    "LMB"
+   ]
+  },
+  {
+   "t": 3.767,
+   "title": "No more bleeding",
+   "text": "A new attribute keeps one color per point, so it runs into the faces beside. Set Domain to Corner for a hard border.",
+   "keys": [
+    "Domain"
+   ]
+  },
+  {
+   "t": 8.367,
+   "title": "The next parts",
+   "text": "The attribute has corners now, so every color stays inside its selection.",
+   "keys": [
+    "L"
+   ]
+  },
+  {
+   "t": 15.0,
+   "title": "Whole objects",
+   "text": "In Object Mode the same click fills every selected object. The bolts get their own attribute.",
+   "keys": [
+    "Tab",
+    "LMB"
+   ]
+  }
+ ]
+}

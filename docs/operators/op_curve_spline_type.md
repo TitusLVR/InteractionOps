@@ -1,6 +1,8 @@
 # Spline Type
 
-Convert the selected spline points to Poly, Bezier or NURBS with one keypress. The HUD shows the current spline type while you decide. Edit Curve mode.
+<div class="iops-demo" data-demo="curve_spline_type"></div>
+
+Convert the selected spline points to Poly, Bezier or NURBS with one keypress. The HUD shows the type of the selected splines while you decide, or Mixed when they differ. Edit Curve mode.
 
 **Hotkey:** Not bound by default — assign a key in *Preferences › iOps › Keymaps*. Also available: Edit Pie › *Spline Type* (curve in Edit Mode, <kbd>F3</kbd> slot).
 
@@ -21,3 +23,4 @@ Rows: Spline Type (F1 / F2 / F3) (the current type) and Handles (A). Help (<kbd>
 
 ## Tips
 - Toggle *Use handles* (A) before pressing F1–F3; the conversion happens immediately.
+- With *Use handles*, NURBS keeps the shape. Poly turns every handle into an extra corner point.

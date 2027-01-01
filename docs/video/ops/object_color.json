@@ -1,0 +1,44 @@
+{
+ "duration": 23.4,
+ "steps": [
+  {
+   "t": 0.0,
+   "title": "Pipes need a color code",
+   "text": "The IOPS Object Color panel is in the sidebar, in the iOps tab.",
+   "keys": []
+  },
+  {
+   "t": 2.033,
+   "title": "Take a color",
+   "text": "Select the red pipe. Copy From Active loads its color into the picker.",
+   "keys": [
+    "Copy From Active"
+   ]
+  },
+  {
+   "t": 4.9,
+   "title": "Apply it to many",
+   "text": "Every selected object gets it, and the color goes to the Recent row.",
+   "keys": [
+    "Apply Color"
+   ]
+  },
+  {
+   "t": 9.0,
+   "title": "Or pick a new one",
+   "text": "Click the color field for the picker, then apply to the next two pipes.",
+   "keys": [
+    "Apply Color"
+   ]
+  },
+  {
+   "t": 16.8,
+   "title": "Recent colors",
+   "text": "Changed your mind? A number applies its color at once, and the row keeps its order. It is saved with the file.",
+   "keys": [
+    "1",
+    "2"
+   ]
+  }
+ ]
+}

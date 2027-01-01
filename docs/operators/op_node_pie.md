@@ -1,5 +1,7 @@
 # Node Editor Pie
 
+<div class="iops-demo" data-demo="node_pie"></div>
+
 Contextual pie menu for the Geometry Nodes editor and the Shader editor when it is showing a material, keyed on the exact type of the active node: `iops.call_pie_node` opens it, `iops.node_spawn_connected` fires when a slot is picked, `iops.node_pie_add_search` backs the fallback pie's search slot. It does not appear for World or Line Style shading (the Shader editor's other two `space.shader_type` values), nor in the Compositor or texture-node editors.
 
 Building a node graph is mostly repetition: add a node, find it in a menu, place it, drag a wire. The node that comes next is usually predictable from the node you're standing on — a Noise Texture is normally followed by a Color Ramp, a mesh primitive by Set Position or Transform. The pie collapses that sequence into one keypress plus one direction: pick a slot and the node spawns already wired in, spliced into anything already downstream of the active node, and handed straight to a grab.
@@ -16,9 +18,9 @@ The pie reads the current tree's type (`GeometryNodeTree` or `ShaderNodeTree`, t
 
 ## What happens when you pick a slot
 
-- The node is created. If there is an active node, it is wired from the first enabled, non-hidden output of the active node (or the slot's `from_socket` override, if it resolves) into the first compatible input on the new node.
+- The node is created. If there is an active node, it is wired from the first enabled, non-hidden output of the active node (or the slot's `from_socket` override, if it resolves) into the data input of the new node: Height of Bump, Color of Normal Map, Hue/Sat and Invert, A of Mix. Nodes without such a preference take the link in their first compatible input.
 - **No active node, or nothing selected:** the new node is simply placed at the 2D cursor — nothing is linked or spliced.
-- **Splice:** if that output already fed other nodes downstream, each of those existing links is rerouted through a compatible output of the *new* node instead of the active node's — so dropping a node into the middle of a chain doesn't break what was downstream of it. All downstream consumers move, not just the first. If the new node has no output compatible with a given downstream link, that one link is left exactly as it was — it is not spliced or removed — and iOps reports it rather than creating a type-mismatched link.
+- **Splice:** if that output already fed other nodes downstream, each of those existing links is rerouted through a compatible output of the *new* node instead of the active node's — so dropping a node into the middle of a chain doesn't break what was downstream of it. All downstream consumers move, not just the first. Color Ramp and the image textures pass their Color on; for other nodes an output of exactly the same type is taken first. If the new node has no output compatible with a given downstream link, that one link is left exactly as it was — it is not spliced or removed — and iOps reports it rather than creating a type-mismatched link.
 - If the new node has no compatible input at all, it still spawns and is placed — just unlinked, with an info report. A pie press never comes back with nothing.
 - If the *active* node has no usable output at all, the same applies in reverse: the new node still spawns and is placed, unlinked, with an INFO report.
 - The node is placed next to the active node (or, when spliced, roughly midway along the wire if there's room) and handed to a grab (`transform.translate`, invoked modally). Cancelling the grab (<kbd>Esc</kbd> / <kbd>RMB</kbd>) only cancels the move — the node stays at its placed position with its links intact.
