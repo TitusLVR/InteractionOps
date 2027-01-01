@@ -78,6 +78,15 @@ class GeometryAnalyzer:
             # Fallback to object location
             return obj.matrix_world.translation, Vector((0, 0, 1)), obj.matrix_world.translation.z
 
+    @staticmethod
+    def get_world_rotation(obj):
+        """World rotation as a quaternion; negative scale is not read as a turn"""
+        axes = obj.matrix_world.to_3x3()
+        for i, scale in enumerate(obj.scale):
+            if scale < 0:
+                axes.col[i].negate()
+        return axes.to_quaternion()
+
 
 class SmartRaycaster:
     """Raycast system with a couple of fallback strategies.
@@ -362,8 +371,9 @@ class IOPS_OT_Drop_It(bpy.types.Operator):
             
             # Calculate final position in world space
             hit_location = raycast_result.location
+            offset_vec = Vector(tuple(self.drop_it_offset))  # world units and axes
             
-            if self.respect_lowest_face:
+            if self.respect_lowest_face and not self.drop_it_align_to_surf:
                 lowest_center, lowest_normal, min_z = GeometryAnalyzer.get_lowest_face_info(obj)
                 # Calculate offset from object origin to lowest face in world space
                 origin_to_lowest_offset = lowest_center - obj.matrix_world.translation
@@ -373,9 +383,18 @@ class IOPS_OT_Drop_It(bpy.types.Operator):
             
             # Handle alignment
             if self.drop_it_align_to_surf:
+                normal = raycast_result.normal
                 final_matrix = self.calculate_alignment_matrix(
-                    final_world_location, raycast_result.normal, obj
+                    final_world_location, normal, obj
                 )
+                if self.respect_lowest_face and obj.data.polygons:
+                    # Lowest along the normal, once the object is turned
+                    turn = final_matrix.to_quaternion() @ GeometryAnalyzer.get_world_rotation(obj).inverted()
+                    to_world = turn.to_matrix() @ original_matrix.to_3x3()
+                    normal_local = to_world.transposed() @ normal
+                    lowest = min(poly.center.dot(normal_local) for poly in obj.data.polygons)
+                    final_matrix.translation -= normal * lowest
+                final_matrix.translation += offset_vec
                 obj.matrix_world = final_matrix
                 
                 # Preserve original scale after alignment
@@ -383,17 +402,9 @@ class IOPS_OT_Drop_It(bpy.types.Operator):
             else:
                 # Keep original rotation, just change position
                 # For objects with parents or constraints, we need to work in world space
-                obj.matrix_world = self.create_transform_matrix(
-                    final_world_location, 
-                    original_matrix.to_3x3(),
-                    original_scale
-                )
-            
-            # Apply offset in world space
-            offset_vec = Vector(tuple(self.drop_it_offset))
-            if offset_vec.length > 0:
-                offset_matrix = Matrix.Translation(offset_vec)
-                obj.matrix_world @= offset_matrix
+                final_matrix = original_matrix.copy()
+                final_matrix.translation = final_world_location + offset_vec
+                obj.matrix_world = final_matrix
             
             return {"success": True, "error": ""}
         
@@ -404,8 +415,9 @@ class IOPS_OT_Drop_It(bpy.types.Operator):
     
     def create_transform_matrix(self, location: Vector, rotation_3x3: Matrix, scale: Vector) -> Matrix:
         """Create a 4x4 transform matrix from components"""
-        # Create scale matrix
-        scale_matrix = Matrix.Diagonal((*scale, 1.0)).to_4x4()
+        # Create scale matrix. Sizes only: a mirrored matrix would be read back with
+        # another rotation, and the caller restores the signed scale
+        scale_matrix = Matrix.Diagonal((*(abs(s) for s in scale), 1.0)).to_4x4()
         
         # Create rotation matrix
         rotation_matrix = rotation_3x3.to_4x4()
@@ -421,15 +433,10 @@ class IOPS_OT_Drop_It(bpy.types.Operator):
         normal = normal.normalized()
         
         if self.alignment_method == "NORMAL_ONLY":
-            # Simple alignment to surface normal
-            up = Vector((0, 0, 1))
-            if abs(normal.dot(up)) > 0.9:  # Nearly parallel
-                up = Vector((0, 1, 0))
-            
-            right = normal.cross(up).normalized()
-            forward = right.cross(normal).normalized()
-            
-            rotation_matrix = Matrix((right, forward, normal)).transposed()
+            # Shortest turn that brings the object's own Z to the normal
+            rotation = GeometryAnalyzer.get_world_rotation(obj)
+            current_z = rotation @ Vector((0, 0, 1))
+            rotation_matrix = (current_z.rotation_difference(normal) @ rotation).to_matrix()
             return self.create_transform_matrix(position, rotation_matrix, obj.scale)
         
         elif self.alignment_method == "TRACK_TO":
@@ -457,7 +464,7 @@ class IOPS_OT_Drop_It(bpy.types.Operator):
         """Calculate projected alignment (simplified version)"""
         try:
             # Get current forward direction from object's world matrix
-            current_forward = obj.matrix_world.to_3x3() @ Vector((0, 1, 0))
+            current_forward = GeometryAnalyzer.get_world_rotation(obj) @ Vector((0, 1, 0))
             
             # Project forward vector onto surface plane
             projected_forward = current_forward - (current_forward.dot(normal) * normal)
@@ -466,7 +473,7 @@ class IOPS_OT_Drop_It(bpy.types.Operator):
             projected_forward.normalize()
             
             # Calculate right vector
-            right = normal.cross(projected_forward).normalized()
+            right = projected_forward.cross(normal).normalized()
             
             # Build rotation matrix
             rotation_matrix = Matrix((right, projected_forward, normal)).transposed()
