@@ -28,12 +28,13 @@ class IOPS_OT_AlignOriginToNormal(bpy.types.Operator):
 
     def align_origin_to_normal(self):
 
-        bpy.ops.view3d.snap_cursor_to_selected()
+        obj = bpy.context.view_layer.objects.active
+        face = bmesh.from_edit_mesh(obj.data).faces.active
+        bpy.context.scene.cursor.location = obj.matrix_world @ face.calc_center_median()
         bpy.ops.object.mode_set(mode="OBJECT")
         bpy.ops.object.origin_set(type="ORIGIN_CURSOR")
         bpy.ops.object.mode_set(mode="EDIT")
 
-        obj = bpy.context.view_layer.objects.active
         mx = obj.matrix_world.copy()
         loc = mx.to_translation()  # Store location
         scale = mx.to_scale()  # Store scale
@@ -68,6 +69,11 @@ class IOPS_OT_AlignOriginToNormal(bpy.types.Operator):
 
     def execute(self, context):
         if context.object and context.area.type == "VIEW_3D":
+            obj = context.view_layer.objects.active
+            if bmesh.from_edit_mesh(obj.data).faces.active is None:
+                self.report({"WARNING"}, "No active face: click a face first")
+                return {"CANCELLED"}
+
             # Apply transform so it works multiple times
             bpy.ops.object.mode_set(mode="OBJECT")
             bpy.ops.object.transform_apply(

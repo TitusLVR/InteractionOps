@@ -799,6 +799,7 @@ def arrange_edges(context, equalize):
 
 
 def circularize(ovs, equalize):
+    ovs = ovs[:-1]  # a closed chain ends with its first vertex again
     n = len(ovs)
     center = mu.Vector(
         (
@@ -825,12 +826,12 @@ def circularize(ovs, equalize):
     offset.magnitude = avg_d
     doublepi = 6.283185307179586
     if equalize:
-        quats = [mu.Quaternion(nrm, doublepi / (n - 1))] * n
+        quats = [mu.Quaternion(nrm, doublepi / n)] * n
     else:
         if not avg_d:
             quats = [mu.Quaternion((1.0, 0.0, 0.0, 0.0))] * n
         else:
-            vecs = [ovs[i + 1].co - ovs[i].co for i in range(n - 1)]
+            vecs = [ovs[(i + 1) % n].co - ovs[i].co for i in range(n)]
             total = sum([vec.magnitude for vec in vecs])
             quats = []
             for vec in vecs:
