@@ -1,117 +1,155 @@
-# Welcome to InteractionOps's documentation!
+---
+hide:
+  - navigation
+  - toc
+---
 
-![InteractionOps Banner](img/index/iops_banner.png)
+<div class="iops-home" markdown>
 
-It is a set of operators which boost Blender interactivity between user and application by using only five functional buttons.
+<div class="iops-hero" markdown>
+<div class="iops-hero__text" markdown>
 
-## Table of Contents
+# See the result before you click
 
-- [Installation](installation.md)
-- **UI**
-    - [Overview](ui.md)
-    - [Menus & Panels](ui/ui_menus.md)
-    - [Pies](ui/ui_pies.md)
-    - [HUD](ui/ui_hud.md)
-- **Operators**
-    - [Overview](operators.md)
-    - **Core System**
-        - [iOps Dispatcher](operators/op_iops.md)
-        - [Modes (F1–F5)](operators/op_modes.md)
-        - [UI Toggles](operators/op_ui_toggles.md)
-        - [Draw Theme Preview](operators/op_draw_theme_preview.md)
-    - **Object — Alignment**
-        - [Align Between Two](operators/op_align_between_two.md)
-        - [Align Origin to Normal](operators/op_align_origin_to_normal.md)
-        - [Align Object to Face](operators/op_object_align_to_face.md)
-        - [Object Aligner](operators/op_object_aligner.md)
-        - [Drop It](operators/op_object_drop_it.md)
-    - **Object — Transform**
-        - [Three Point Rotation](operators/op_object_three_point_rotation.md)
-        - [Object Rotate (XYZ ±)](operators/op_object_rotate.md)
-        - [Object Normalize](operators/op_object_normalize.md)
-        - [Match Transform Active](operators/op_object_match_transform_active.md)
-        - [Change Scale](operators/op_object_change_scale.md)
-    - **Object — Utilities**
-        - [Edit Instance](operators/op_instance_edit.md)
-        - [Auto Smooth](operators/op_object_auto_smooth.md)
-        - [KitBash Grid](operators/op_object_kitbash_grid.md)
-        - [Name from Active](operators/op_object_name_from_active.md)
-        - [Select Similar Name](operators/op_object_select_similar_name.md)
-        - [Select Boolean Operands / Targets](operators/op_object_select_booleans.md)
-        - [Replace](operators/op_object_replace.md)
-        - [UVMaps Add/Remove](operators/op_object_uvmaps_add_remove.md)
-        - [UVMaps Cleaner](operators/op_object_uvmaps_cleaner.md)
-        - [Visual Origin](operators/op_object_visual_origin.md)
-        - [Object Color](operators/op_object_color.md)
-        - [Radial Array](operators/op_object_radial_array.md)
-        - [Negative Scale Overlay](operators/op_object_negative_scale_overlay.md)
-    - **Mesh — Selection**
-        - [Z Ops (Loop/Ring, Connect, Delete, etc.)](operators/op_z_ops.md)
-        - [Mouseover Fill Select](operators/op_mouseover_fill_select.md)
-        - [Convert Selection](operators/op_mesh_convert_selection.md)
-        - [Selection Sets](operators/op_selection_sets.md)
-    - **Mesh — Editing**
-        - [Mesh to Grid](operators/op_mesh_to_grid.md)
-        - [Cursor Bisect](operators/op_mesh_cursor_bisect.md)
-        - [Inset](operators/op_mesh_inset.md)
-        - [Edge Slide](operators/op_mesh_edge_slide.md)
-        - [Extrude (Keep Edge Data)](operators/op_mesh_extrude_ex.md)
-        - [Straight Bevel](operators/op_mesh_straight_bevel.md)
-        - [Shear](operators/op_mesh_shear.md)
-        - [Quick Connect](operators/op_mesh_quick_connect.md)
-        - [Tris → Quads](operators/op_mesh_to_tris_to_quad.md)
-    - **Mesh — Utilities**
-        - [Copy Edges Angle](operators/op_mesh_copy_edges_angle.md)
-        - [Copy Edges Length](operators/op_mesh_copy_edges_length.md)
-        - [Quick Snap (Mesh)](operators/op_mesh_quick_snap.md)
-        - [UV Channel Hop](operators/op_mesh_uv_channel_hop.md)
-        - [Assign Vertex Color](operators/op_assign_vertex_color.md)
-        - [Vertex Paint Brush](operators/op_mesh_vertex_paint.md)
-        - [Mesh Visual UV](operators/op_mesh_visual_uv.md)
-        - [UV Visual Cursor](operators/op_uv_visual_cursor.md)
-        - [Non-Planar Overlay](operators/op_mesh_nonplanar_overlay.md)
-        - [Z-Fight Overlay](operators/op_mesh_zfight_overlay.md)
-        - [Hidden Faces Overlay](operators/op_mesh_hidden_faces_overlay.md)
-        - [UV Shortest Mark](operators/op_mesh_uv_shortest_mark.md)
-        - [UV Stripe](operators/op_mesh_uv_stripe.md)
-        - [UV Pipe](operators/op_mesh_uv_pipe.md)
-        - [Rename Active Group](operators/op_mesh_vertex_group_rename.md)
-    - **Snap & Transform**
-        - [Drag Snap](operators/op_drag_snap.md)
-        - [Drag Snap Cursor](operators/op_drag_snap_cursor.md)
-        - [Cursor Place](operators/op_cursor_place.md)
-        - [Drag Snap UV](operators/op_drag_snap_uv.md)
-        - [Snap Combos](operators/op_snap_combos.md)
-    - **Grid**
-        - [Grid from Active](operators/op_grid_from_active.md)
-    - **Modifiers**
-        - [Easy Mod — Array](operators/op_easy_mod_array.md)
-        - [Easy Mod — Curve](operators/op_easy_mod_curve.md)
-        - [Easy Mod — Shwarp](operators/op_easy_mod_shwarp.md)
-    - **Curve**
-        - [Spline Type](operators/op_curve_spline_type.md)
-        - [Subdivide](operators/op_curve_subdivide.md)
-    - **Interface**
-        - [Split Screen Area](operators/op_split_screen_area.md)
-        - [Split Screen Area (New)](operators/op_split_screen_area_new.md)
-        - [Save/Load Space Data](operators/op_save_load_space_data.md)
-        - [UI Prop Switch](operators/op_ui_prop_switch.md)
-        - [Maya Isolate](operators/op_maya_isolate.md)
-    - **Collection**
-        - [Outliner Collection Ops](operators/op_outliner_collection_ops.md)
-        - [Instance Collection Append](operators/op_instance_collection_append.md)
-    - **Assets**
-        - [Asset Management](operators/op_assets_management.md)
-        - [Open Asset in Current Blender](operators/op_open_asset_in_current_blender.md)
-        - [Open Asset in New Blender](operators/op_open_asset_in_new_blender.md)
-        - [Render Asset Thumbnail](operators/op_render_asset_thumbnail.md)
-    - **Material & Texture**
-        - [Materials](operators/op_materials_panel.md)
-        - [Material Override](operators/op_material_override.md)
-        - [Materials from Textures](operators/op_materials_from_textures.md)
-        - [Image Reload](operators/op_image_reload.md)
-        - [Library Reload](operators/op_library_reload.md)
-    - **Scripting**
-        - [Executor](operators/op_executor.md)
-        - [Run Text](operators/op_run_text.md)
-- [Preferences](preferences.md)
+InteractionOps is a Blender add-on with more than 80 tools for modeling, placing objects, UVs and cleanup. They run in the viewport, draw a live preview on the model and list their keys on screen.
+
+[Install](installation.md){ .iops-go } [All tools](operators.md){ .iops-go .iops-go--plain }
+
+</div>
+<div class="iops-reel" markdown>
+<video src="video/home/reel.mp4" poster="video/home/reel.jpg" width="1120" height="840" muted loop playsinline preload="metadata" aria-label="Five InteractionOps tools at work in Blender"></video>
+
+- [Radial Array](operators/op_object_radial_array.md){ data-t=0 }
+- [Inset](operators/op_mesh_inset.md){ data-t=3.65 }
+- [Easy Array](operators/op_easy_mod_array.md){ data-t=6.55 }
+- [Falloff Fields](operators/op_mesh_falloff_tools.md){ data-t=10.15 }
+- [Hinge](operators/op_mesh_hinge.md){ data-t=13.95 }
+
+</div>
+</div>
+
+<section class="iops-group iops-keys" markdown>
+<div markdown>
+
+## Six keys that follow what you do
+
+++f1++ to ++f5++ and ++esc++ look at the active object, its mode and the editor under the mouse, and run the action that fits. [What they do everywhere](operators/op_modes.md)
+
+</div>
+<div markdown>
+
+| You are in | F1 | F2 | F3 | F4 | F5 | Esc |
+| --- | --- | --- | --- | --- | --- | --- |
+| Object Mode | Edit vertices | Edit edges | Edit faces | Visual Origin | Match dimensions | |
+| Vertices | Vertex menu | Edges | Faces | Origin to selection | | Object Mode |
+| Edges | Vertices | Edge menu | Faces | Origin to selection | Connect edges | Object Mode |
+| Faces | Vertices | Edges | Face menu | Origin to selection | Align to face | Object Mode |
+| Curve | Object Mode | Subdivide | Spline type | Origin to selection | | Object Mode |
+| UV Editor | Vertices | Edges | Faces | 2D cursor | UV sync | Cursor to selection |
+
+</div>
+</section>
+
+<section class="iops-group" markdown>
+<div markdown>
+
+## Cut and shape
+
+Loops, insets and bevels that follow the surface, at the width you point at or type.
+
+</div>
+
+- [![](video/ops/cursor_bisect.webp){ loading=lazy width=480 height=360 } **Cursor Bisect** Cut with a plane that sticks to edges and faces](operators/op_mesh_cursor_bisect.md)
+- [![](video/ops/inset.webp){ loading=lazy width=480 height=360 } **Inset** Clean corners, even past the point where sides meet](operators/op_mesh_inset.md)
+- [![](video/ops/edge_slide.webp){ loading=lazy width=480 height=360 } **Edge Slide** A new loop at an exact distance from the selected one](operators/op_mesh_edge_slide.md)
+- [![](video/ops/shear.webp){ loading=lazy width=480 height=360 } **Shear** Tilt a face around an edge you pick](operators/op_mesh_shear.md)
+- [![](video/ops/straight_bevel.webp){ loading=lazy width=480 height=360 } **Straight Bevel** Bevel with straight, even segments](operators/op_mesh_straight_bevel.md)
+- [![](video/ops/vert_fuse.webp){ loading=lazy width=480 height=360 } **Vert Fuse** Sew vertices onto the edges next to them](operators/op_mesh_vert_fuse.md)
+
+</section>
+
+<section class="iops-group" markdown>
+<div markdown>
+
+## Place and repeat
+
+Move whole objects by their own geometry. No empties, no typed coordinates.
+
+</div>
+
+- [![](video/ops/radial_array.webp){ loading=lazy width=480 height=360 } **Radial Array** Copies around the cursor, with a live count](operators/op_object_radial_array.md)
+- [![](video/ops/object_aligner_pattern.webp){ loading=lazy width=480 height=360 } **Object Aligner** Put a part on every place that has the same shape](operators/op_object_aligner.md)
+- [![](video/ops/drop_it.webp){ loading=lazy width=480 height=360 data-x=540 } **Drop It** Drop objects onto whatever is below them](operators/op_object_drop_it.md)
+- [![](video/ops/drag_snap.webp){ loading=lazy width=480 height=360 } **Drag Snap** Point to point: vertex, edge or face center](operators/op_drag_snap.md)
+- [![](video/ops/replace.webp){ loading=lazy width=480 height=360 } **Replace** Swap the selected objects for the active one](operators/op_object_replace.md)
+- [![](video/ops/align_between_two.webp){ loading=lazy width=480 height=360 data-x=370 } **Align Between Two** Fill a gap with evenly spaced copies](operators/op_align_between_two.md)
+
+</section>
+
+<section class="iops-group" markdown>
+<div markdown>
+
+## Select
+
+Get the faces or objects you mean without clicking each one.
+
+</div>
+
+- [![](video/ops/fill_select.webp){ loading=lazy width=480 height=360 data-x=300 } **Mouseover Fill Select** Flood the area under the mouse](operators/op_mouseover_fill_select.md)
+- [![](video/ops/z_ops_select.webp){ loading=lazy width=480 height=360 } **Z Ops** Grow, shrink and bound loops and rings](operators/op_z_ops.md)
+- [![](video/ops/select_booleans.webp){ loading=lazy width=480 height=360 data-x=285 } **Select Booleans** Jump from a mesh to its cutters and back](operators/op_object_select_booleans.md)
+
+</section>
+
+<section class="iops-group" markdown>
+<div markdown>
+
+## UVs and color
+
+Unwrap and paint on the model itself, with the result on it as you go.
+
+</div>
+
+- [![](video/ops/uv_stripe.webp){ loading=lazy width=480 height=360 } **UV Stripe** Strips of faces become straight UV strips](operators/op_mesh_uv_stripe.md)
+- [![](video/ops/uv_pipe.webp){ loading=lazy width=480 height=360 data-x=350 } **UV Pipe** Tubes unwrapped as one straight island](operators/op_mesh_uv_pipe.md)
+- [![](video/ops/uv_shortest_mark.webp){ loading=lazy width=480 height=360 } **UV Shortest Mark** Seams along the shortest path](operators/op_mesh_uv_shortest_mark.md)
+- [![](video/ops/visual_uv.webp){ loading=lazy width=480 height=360 } **Mesh Visual UV** Move, turn and scale islands on the mesh](operators/op_mesh_visual_uv.md)
+- [![](video/ops/assign_vertex_color.webp){ loading=lazy width=480 height=360 } **Assign Vertex Color** Fill the selection with a color or alpha](operators/op_assign_vertex_color.md)
+- [![](video/ops/object_color.webp){ loading=lazy width=480 height=360 data-x=80 } **Object Color** Viewport colors, with the recent ones at hand](operators/op_object_color.md)
+
+</section>
+
+<section class="iops-group" markdown>
+<div markdown>
+
+## Find mistakes
+
+Overlays that show what is wrong before the model leaves Blender.
+
+</div>
+
+- [![](video/ops/hidden_faces_overlay.webp){ loading=lazy width=480 height=360 data-x=330 } **Hidden Faces** Faces nobody can see from outside](operators/op_mesh_hidden_faces_overlay.md)
+- [![](video/ops/zfight_overlay.webp){ loading=lazy width=480 height=360 data-x=330 } **Z-Fight** Faces that overlap in one plane](operators/op_mesh_zfight_overlay.md)
+- [![](video/ops/nonplanar_overlay.webp){ loading=lazy width=480 height=360 data-x=310 } **Non-Planar** Faces that are not flat](operators/op_mesh_nonplanar_overlay.md)
+
+</section>
+
+<section class="iops-group iops-group--text" markdown>
+<div markdown>
+
+## Around the tools
+
+Most of the interface stays hidden until you press its key.
+
+</div>
+
+- [**Pies**](ui/ui_pies.md) Most tools, one key press and one direction away
+- [**Menus and panels**](ui/ui_menus.md) Popups for transform, pivot and snap, modifiers and more
+- [**HUD**](ui/ui_hud.md) The readout and the key list of a running tool
+- [**Attributes panel**](ui/ui_attributes.md) Edit, preview and manage mesh attributes
+- [**Preferences**](preferences.md) Rebind every hotkey, set the colors
+- [**GitHub**](https://github.com/TitusLVR/InteractionOps) Source, releases and issues
+
+</section>
+
+</div>

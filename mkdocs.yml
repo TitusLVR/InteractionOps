@@ -71,9 +71,11 @@ plugins:
 extra_css:
   - stylesheets/extra.css
   - stylesheets/demo.css
+  - stylesheets/home.css
 
 extra_javascript:
   - javascripts/demo.js
+  - javascripts/home.js
 
 extra:
   social:
