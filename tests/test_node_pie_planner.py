@@ -84,8 +84,8 @@ def test_pick_source_returns_none_without_usable_outputs():
 
 
 def test_pick_target_takes_first_compatible_input():
-    assert pl.pick_target(_geo_node(), "GEOMETRY").index == 0
-    assert pl.pick_target(_geo_node(), "VECTOR").index == 1  # BOOLEAN, implicit
+    assert pl.pick_target(_geo_node("N"), "GEOMETRY").index == 0
+    assert pl.pick_target(_geo_node("N"), "VECTOR").index == 1  # BOOLEAN, implicit
 
 
 def test_pick_target_skips_disabled_inputs():
@@ -372,3 +372,46 @@ def test_splice_through_a_color_ramp_uses_color_not_alpha():
     ramp = pl.NodeDesc("ShaderNodeValToRGB", outputs=_sockets(("Color", "RGBA"), ("Alpha", "VALUE")))
     for downstream in ("VALUE", "RGBA", "VECTOR"):
         assert pl._splice_output(ramp, downstream).name == "Color"
+
+
+def _capture(*items):
+    sockets = [pl.SocketDesc("Geometry", "GEOMETRY", 0), pl.SocketDesc("Selection", "BOOLEAN", 1, enabled=False)]
+    sockets += [pl.SocketDesc(name, kind, i + 2) for i, (name, kind) in enumerate(items)]
+    sockets.append(pl.SocketDesc("", "CUSTOM", len(sockets)))
+    return pl.NodeDesc("GeometryNodeCaptureAttribute", outputs=tuple(sockets))
+
+
+MATH = pl.NodeDesc("ShaderNodeMath", inputs=(pl.SocketDesc("Value", "VALUE", 0),),
+                   outputs=(pl.SocketDesc("Value", "VALUE", 0),))
+
+
+def test_source_is_the_first_output_the_new_node_takes():
+    plan = pl.plan_spawn(_capture(("Position", "VECTOR"), ("ID", "INT")), MATH)
+    assert plan.links_to_add == ((pl.ACTIVE, 2, pl.NEW, 0),)
+    plan = pl.plan_spawn(_capture(("Position", "VECTOR")), _geo_node())
+    assert plan.links_to_add == ((pl.ACTIVE, 0, pl.NEW, 0),)
+
+
+def test_empty_item_socket_is_never_a_source():
+    plan = pl.plan_spawn(_capture(), MATH)
+    assert plan.links_to_add == () and plan.warning
+
+
+def test_from_socket_of_a_rule_is_not_replaced():
+    plan = pl.plan_spawn(_capture(("Position", "VECTOR")), MATH, from_socket="Geometry")
+    assert plan.links_to_add == () and plan.warning
+
+
+def test_set_position_takes_a_vector_as_position():
+    assert pl.pick_target(_geo_node(), "VECTOR").name == "Position"
+    assert pl.pick_target(_geo_node(), "BOOLEAN").name == "Selection"
+    assert pl.pick_target(_geo_node(), "VALUE").name == "Selection"
+    assert pl.pick_target(_geo_node(), "GEOMETRY").name == "Geometry"
+
+
+def test_data_type_follows_the_source():
+    assert pl.data_type_for("ShaderNodeMix", "VECTOR") == "VECTOR"
+    assert pl.data_type_for("ShaderNodeMapRange", "RGBA") == "FLOAT_VECTOR"
+    assert pl.data_type_for("GeometryNodeStoreNamedAttribute", "BOOLEAN") == "BOOLEAN"
+    assert pl.data_type_for("GeometryNodeStoreNamedAttribute", "GEOMETRY") is None
+    assert pl.data_type_for("ShaderNodeMath", "VECTOR") is None

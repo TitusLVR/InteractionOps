@@ -99,6 +99,55 @@ def pick_source(node: NodeDesc, from_socket: str | int | None) -> SocketDesc | N
     return usable[0]
 
 
+def _is_capture_selection(node: NodeDesc, s: SocketDesc) -> bool:
+    """The Selection output of Capture Attribute, which sits before the captured items."""
+    return (node.bl_idname == "GeometryNodeCaptureAttribute"
+            and s.index == 1 and s.name == "Selection")
+
+
+def choose_source(active: NodeDesc, new: NodeDesc,
+                  from_socket: str | int | None = None) -> SocketDesc | None:
+    """Output of `active` to link `new` from: `pick_source`, or when the new
+    node cannot take that one, the first output that it can. Behind Capture
+    Attribute a field node takes the captured item, not the geometry. An
+    override that resolves is kept as it is.
+    """
+    first = pick_source(active, from_socket)
+    if first is None or first.name == from_socket or first.index == from_socket:
+        return first
+    if pick_target(new, first.type) is None:
+        for s in _usable(active.outputs):
+            if s.type == "CUSTOM" or _is_capture_selection(active, s):
+                continue
+            if pick_target(new, s.type) is not None:
+                return s
+    return first
+
+
+#: `data_type` by source socket type, for nodes that are created as Float and
+#: would drop the components of a vector or a color.
+DATA_TYPES = {
+    "ShaderNodeMix": {
+        "VALUE": "FLOAT", "INT": "FLOAT", "BOOLEAN": "FLOAT",
+        "VECTOR": "VECTOR", "RGBA": "RGBA", "ROTATION": "ROTATION",
+    },
+    "ShaderNodeMapRange": {
+        "VALUE": "FLOAT", "INT": "FLOAT", "BOOLEAN": "FLOAT",
+        "VECTOR": "FLOAT_VECTOR", "RGBA": "FLOAT_VECTOR", "ROTATION": "FLOAT_VECTOR",
+    },
+    "GeometryNodeStoreNamedAttribute": {
+        "VALUE": "FLOAT", "INT": "INT", "BOOLEAN": "BOOLEAN",
+        "VECTOR": "FLOAT_VECTOR", "RGBA": "FLOAT_COLOR", "ROTATION": "QUATERNION",
+        "MATRIX": "FLOAT4X4",
+    },
+}
+
+
+def data_type_for(bl_idname: str, source_type: str) -> str | None:
+    """`data_type` the new node needs for this source; None leaves it alone."""
+    return DATA_TYPES.get(bl_idname, {}).get(source_type)
+
+
 #: The data input of nodes whose first compatible input is a setting (a
 #: factor, a strength, a selection). The first name whose type is exactly the
 #: source's wins, else the first compatible one; geometry and shaders, which
@@ -116,6 +165,7 @@ PREFERRED_INPUTS = {
     "GeometryNodeCaptureAttribute": ("",),
     "GeometryNodeStoreNamedAttribute": ("Value",),
     "GeometryNodeProximity": ("Sample Position",),
+    "GeometryNodeSetPosition": ("Selection", "Position"),
 }
 
 #: The main output of nodes where a side output can match a downstream type
@@ -209,7 +259,7 @@ def plan_spawn(active: NodeDesc, new: NodeDesc,
     """
     plain = (active.location[0] + active.width + SPAWN_GAP, active.location[1])
 
-    source = pick_source(active, from_socket)
+    source = choose_source(active, new, from_socket)
     if source is None:
         return SpawnPlan(plain, warning="active node has no output to link from")
 

@@ -113,6 +113,19 @@ def _apply_entry_props(node, entry, report):
             report({'INFO'}, f"node pie: could not set input {key}: {exc}")
 
 
+def match_data_type(active, new, entry):
+    """Give `new` the data type of what it will be linked from, unless the
+    rule sets one. Changes which sockets are enabled, so it runs before the
+    plan is made."""
+    if "data_type" in _entry_dict(entry, "props"):
+        return
+    source = pl.choose_source(_node_desc(active), _node_desc(new),
+                              entry.get("from_socket"))
+    data_type = pl.data_type_for(new.bl_idname, source.type) if source else None
+    if data_type is not None:
+        new.data_type = data_type
+
+
 def plan_for(ntree, active, new, entry):
     """Describe `active` and `new` to the pure planner and return its plan."""
     return pl.plan_spawn(
@@ -191,6 +204,7 @@ class IOPS_OT_NodeSpawnConnected(bpy.types.Operator):
         if active is None:
             new.location = context.space_data.cursor_location
         else:
+            match_data_type(active, new, entry)
             plan = plan_for(ntree, active, new, entry)
             apply_plan(ntree, plan, active, new)
             if plan.warning:

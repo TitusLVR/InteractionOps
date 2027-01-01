@@ -22,7 +22,7 @@ ADDON = "InteractionOps"
 # Input by spawned node; where it depends on the source, {source type: input, None: any other}.
 GEOMETRY = {"GEOMETRY": "Geometry"}
 INPUTS = {
-    "GeometryNodeSetPosition": {**GEOMETRY, None: "Selection"},
+    "GeometryNodeSetPosition": {**GEOMETRY, "VECTOR": "Position", None: "Selection"},
     "GeometryNodeTransform": {**GEOMETRY, None: "Translation"},
     "GeometryNodeJoinGeometry": GEOMETRY,
     "GeometryNodeSetMaterial": {**GEOMETRY, None: "Selection"},
@@ -42,7 +42,7 @@ INPUTS = {
     "ShaderNodeVectorMath": "Vector",
     "ShaderNodeSeparateXYZ": "Vector",
     "ShaderNodeCombineXYZ": "X",
-    "ShaderNodeMapRange": "Value",
+    "ShaderNodeMapRange": {"VECTOR": "Vector", "RGBA": "Vector", "ROTATION": "Vector", None: "Value"},
     "ShaderNodeMix": "A",
     "ShaderNodeOutputMaterial": "Surface",
     "ShaderNodeMixShader": {"SHADER": "Shader", None: "Factor"},
@@ -92,6 +92,7 @@ def spawn(tree, active, entry):
         entry = {"node": entry}
     new = tree.nodes.new(entry["node"])
     ops._apply_entry_props(new, entry, lambda kinds, text: None)
+    ops.match_data_type(active, new, entry)
     plan = ops.plan_for(tree, active, new, entry)
     ops.apply_plan(tree, plan, active, new)
     return new
@@ -138,6 +139,70 @@ def test_first_pair_of_mix_in_the_right_type():
                  if e["node"] == "ShaderNodeMix")
     mix = spawn(tree, image, entry)
     assert [s.type for s in mix.inputs if s.is_linked] == ["RGBA"]
+
+
+def test_typed_nodes_take_the_type_of_their_source():
+    """Mix, Map Range and Store Attribute arrive as Float: a vector would lose its components."""
+    want = {"ShaderNodeMix": {"GeometryNodeInputPosition": "VECTOR", "ShaderNodeCombineXYZ": "VECTOR",
+                              "FunctionNodeInputColor": "RGBA", "FunctionNodeAxisAngleToRotation": "ROTATION",
+                              "GeometryNodeInputIndex": "VALUE"},
+            "ShaderNodeMapRange": {"GeometryNodeInputPosition": "VECTOR", "FunctionNodeInputColor": "VECTOR",
+                                   "FunctionNodeAxisAngleToRotation": "VECTOR", "GeometryNodeInputIndex": "VALUE"},
+            "GeometryNodeStoreNamedAttribute": {"GeometryNodeInputPosition": "VECTOR", "FunctionNodeInputColor": "RGBA",
+                                                "FunctionNodeAxisAngleToRotation": "ROTATION",
+                                                "FunctionNodeCombineMatrix": "MATRIX",
+                                                "GeometryNodeInputIndex": "INT", "FunctionNodeInputBool": "BOOLEAN"}}
+    for idname, sources in want.items():
+        for source, kind in sources.items():
+            tree = new_tree("GeometryNodeTree")
+            spawn(tree, tree.nodes.new(source), idname)
+            found = list(tree.links)
+            assert len(found) == 1 and found[0].is_valid, (idname, source, links(tree))
+            assert found[0].to_socket.type == kind, (idname, source, found[0].to_socket.type)
+    # a type set in the rule wins
+    tree = new_tree("GeometryNodeTree")
+    mix = spawn(tree, tree.nodes.new("GeometryNodeInputPosition"),
+                {"node": "ShaderNodeMix", "props": {"data_type": "FLOAT"}})
+    assert mix.data_type == "FLOAT"
+
+
+def test_vector_goes_through_a_spliced_mix():
+    tree = new_tree("GeometryNodeTree")
+    pos, out = tree.nodes.new("GeometryNodeInputPosition"), tree.nodes.new("GeometryNodeSetPosition")
+    tree.links.new(pos.outputs[0], out.inputs["Position"])
+    for idname in ("ShaderNodeMix", "ShaderNodeMapRange"):
+        new = spawn(tree, pos, idname)
+        link = next(k for k in tree.links if k.from_node == new)
+        assert link.from_socket.type == "VECTOR" and link.from_socket.enabled, (idname, links(tree))
+
+
+def test_raycast_into_set_position_links_the_hit_position():
+    from InteractionOps.utils import node_pie_rules as rules
+    slots = rules.DEFAULTS["GeometryNodeTree"]["GeometryNodeRaycast"]["slots"]
+    tree = new_tree("GeometryNodeTree")
+    ray = tree.nodes.new("GeometryNodeRaycast")
+    new = spawn(tree, ray, next(e for e in slots if e["node"] == "GeometryNodeSetPosition"))
+    assert links(tree) == {(ray.name, "Hit Position", new.name, "Position")}, links(tree)
+
+
+def test_captured_field_feeds_field_nodes():
+    """Behind Capture Attribute a field node takes the captured item, a geometry node the geometry."""
+    from InteractionOps.utils import node_pie_rules as rules
+    slots = rules.DEFAULTS["GeometryNodeTree"]["GeometryNodeCaptureAttribute"]["slots"]
+    for entry in filter(None, slots):
+        tree = new_tree("GeometryNodeTree")
+        cap = tree.nodes.new("GeometryNodeCaptureAttribute")
+        cap.capture_items.new("VECTOR", "Position")
+        new = spawn(tree, cap, entry)
+        source = {k.from_socket.name for k in tree.links if k.to_node == new}
+        want = "Geometry" if "GEOMETRY" in {s.type for s in new.inputs} else "Position"
+        assert source == {want}, (entry["node"], links(tree))
+        if entry["node"] in ("ShaderNodeMix", "ShaderNodeMapRange"):
+            assert tree.links[0].to_socket.type == "VECTOR", entry["node"]
+    # nothing captured yet: no link to the empty socket
+    tree = new_tree("GeometryNodeTree")
+    spawn(tree, tree.nodes.new("GeometryNodeCaptureAttribute"), "ShaderNodeMath")
+    assert not tree.links, links(tree)
 
 
 def test_splice_passes_the_color_on():

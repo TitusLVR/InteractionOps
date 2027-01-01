@@ -204,7 +204,7 @@ GEO_FIELD = _slots(
 
 GEO_RAYCAST = _slots(
     ("GeometryNodeCaptureAttribute", "Capture"),
-    ("GeometryNodeSetPosition", "Set Position"),
+    {"node": "GeometryNodeSetPosition", "text": "Set Position", "from_socket": "Hit Position"},
     ("GeometryNodeStoreNamedAttribute", "Store Attribute"),
     ("ShaderNodeMath", "Math"),
     {"node": "ShaderNodeVectorMath", "text": "Vector Math", "from_socket": "Hit Position"},
@@ -257,12 +257,9 @@ SHD_SHADER = _slots(
     None, None, None, None, None,
 )
 
-#: A new Mix node mixes floats, which would turn a color gray.
-MIX_COLOR = {"node": "ShaderNodeMix", "text": "Mix", "props": {"data_type": "RGBA"}}
-
 SHD_COLOR = _slots(
     ("ShaderNodeValToRGB", "Color Ramp"),
-    MIX_COLOR,
+    ("ShaderNodeMix", "Mix"),
     ("ShaderNodeMath", "Math"),
     ("ShaderNodeHueSaturation", "Hue/Sat"),
     ("ShaderNodeBrightContrast", "Bright/Contrast"),
@@ -306,7 +303,7 @@ SHD_TEX_NOISE = _slots(
 
 SHD_TEX_IMAGE = _slots(
     ("ShaderNodeValToRGB", "Color Ramp"),
-    MIX_COLOR,
+    ("ShaderNodeMix", "Mix"),
     ("ShaderNodeNormalMap", "Normal Map"),
     ("ShaderNodeBump", "Bump"),
     ("ShaderNodeSeparateColor", "Separate Color"),
