@@ -37,9 +37,10 @@ class IOPS_OT_Material_Override_Refresh_Previews(bpy.types.Operator):
     def execute(self, context):
         count = 0
         for mat in bpy.data.materials:
-            # Clear the cached preview (non-blocking)
-            mat.preview.reload()
-            count += 1
+            # Clear the cached preview (non-blocking); None: not rendered yet
+            if mat.preview is not None:
+                mat.preview.reload()
+                count += 1
         
         # Mark as rendering
         settings = context.scene.iops_material_override_settings
