@@ -1,5 +1,5 @@
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 class IOPS_OT_ChangeScale(bpy.types.Operator):
@@ -37,15 +37,12 @@ class IOPS_OT_ChangeScale(bpy.types.Operator):
         layout = self.layout
         layout.prop(self, "scale")
     
-    def _scale_data(self, obj, factor):
-        """Scale object data to maintain visual dimensions"""
-        if obj.type == 'MESH':
-            if obj.data and hasattr(obj.data, 'vertices'):
-                for vertex in obj.data.vertices:
-                    vertex.co.x *= factor.x
-                    vertex.co.y *= factor.y
-                    vertex.co.z *= factor.z
-                obj.data.update()
+    def _scale_data(self, mesh, factor):
+        """Scale mesh data to maintain visual dimensions"""
+        mesh.transform(Matrix.Diagonal(factor).to_4x4(), shape_keys=True)
+        if factor.x * factor.y * factor.z < 0:
+            mesh.flip_normals()  # mirrored data is inside out
+        mesh.update()
     
     def execute(self, context):
         selected_objects = context.view_layer.objects.selected
@@ -53,6 +50,8 @@ class IOPS_OT_ChangeScale(bpy.types.Operator):
         # Store original mode states
         original_active = context.active_object
         objects_in_edit_mode = []
+        selected = set(selected_objects)
+        kept = []
         
         # Check which objects are in edit mode and exit temporarily
         for obj in selected_objects:
@@ -62,8 +61,10 @@ class IOPS_OT_ChangeScale(bpy.types.Operator):
                     bpy.ops.object.mode_set(mode='OBJECT')
         
         try:
-            for obj in selected_objects:
-                if obj.type != 'MESH':
+            # One factor per mesh, the active object decides first
+            factors = {}
+            for obj in sorted(selected_objects, key=lambda o: o != original_active):
+                if obj.type != 'MESH' or obj.data in factors:
                     continue
                 
                 # Calculate scale factor to maintain dimensions
@@ -72,22 +73,31 @@ class IOPS_OT_ChangeScale(bpy.types.Operator):
                 # We want current_visual == target_visual
                 # obj.scale * data = new_scale * new_data
                 # new_data = data * (obj.scale / new_scale)
-                
-                sx = self.scale.x if self.scale.x != 0 else 1.0
-                sy = self.scale.y if self.scale.y != 0 else 1.0
-                sz = self.scale.z if self.scale.z != 0 else 1.0
-                
-                scale_factor = Vector((
-                    obj.scale.x / sx,
-                    obj.scale.y / sy,
-                    obj.scale.z / sz,
-                ))
-                
-                # Scale data
-                self._scale_data(obj, scale_factor)
-                
-                # Set new scale
-                obj.scale = self.scale.copy()
+                # An axis scaled to 0 is left alone: the data would be lost
+                factors[obj.data] = Vector([
+                    old / new if old else 1.0 for old, new in zip(obj.scale, self.scale)
+                ])
+            
+            for mesh, factor in factors.items():
+                self._scale_data(mesh, factor)
+            
+            # Every user of these meshes gets the scale that keeps its look
+            rescaled = [obj for obj in bpy.data.objects if obj.type == 'MESH' and obj.data in factors]
+            for obj in rescaled:
+                new_scale = Vector([s / f for s, f in zip(obj.scale, factors[obj.data])])
+                if all(abs(a - b) <= 1e-5 * b for a, b in zip(new_scale, self.scale)):
+                    new_scale = self.scale.copy()
+                elif obj in selected:
+                    kept.append(obj.name)
+                obj.scale = new_scale
+            
+            # Children stay as they are in the world
+            for child in bpy.data.objects:
+                parent = child.parent
+                if parent and parent.type == 'MESH' and parent.data in factors and child.parent_type == 'OBJECT':
+                    child.matrix_parent_inverse = (
+                        Matrix.Diagonal(factors[parent.data]).to_4x4() @ child.matrix_parent_inverse
+                    )
         
         finally:
             # Restore edit mode for objects that were in edit mode
@@ -102,6 +112,9 @@ class IOPS_OT_ChangeScale(bpy.types.Operator):
                 context.view_layer.objects.active = original_active
         
         scale_str = f"X: {self.scale.x:.3f}, Y: {self.scale.y:.3f}, Z: {self.scale.z:.3f}"
-        self.report({"INFO"}, f"Scale changed to {scale_str} while maintaining dimensions")
+        if kept:
+            self.report({"WARNING"}, f"Scale changed to {scale_str}. Other scale, to keep the look: {', '.join(kept)}")
+        else:
+            self.report({"INFO"}, f"Scale changed to {scale_str} while maintaining dimensions")
         return {"FINISHED"}
 

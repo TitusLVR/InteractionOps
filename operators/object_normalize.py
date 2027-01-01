@@ -1,6 +1,6 @@
 import bpy
 import math
-from mathutils import Vector
+from mathutils import Quaternion, Vector
 from bpy.props import BoolProperty, IntProperty
 
 
@@ -27,15 +27,17 @@ class IOPS_OT_object_normalize(bpy.types.Operator):
     )
 
     dimensions: BoolProperty(
-        name="Trim dimentsion", description="Trim dimentsion values", default=True
+        name="Trim dimension", description="Trim dimension values", default=True
     )
 
     @classmethod
     def poll(self, context):
         return (
-            context.area.type == "VIEW_3D"
+            context.area is not None
+            and context.area.type == "VIEW_3D"
             and context.mode == "OBJECT"
             and len(context.view_layer.objects.selected) != 0
+            and context.view_layer.objects.active is not None
             and (
                 context.view_layer.objects.active.type == "MESH"
                 or context.view_layer.objects.active.type == "EMPTY"
@@ -55,17 +57,28 @@ class IOPS_OT_object_normalize(bpy.types.Operator):
                 ob.location.z = pos_z
 
             if self.rotation:
-                rot_x = round(math.degrees(ob.rotation_euler.x), self.precision)
-                rot_y = round(math.degrees(ob.rotation_euler.y), self.precision)
-                rot_z = round(math.degrees(ob.rotation_euler.z), self.precision)
-                ob.rotation_euler.x = math.radians(rot_x)
-                ob.rotation_euler.y = math.radians(rot_y)
-                ob.rotation_euler.z = math.radians(rot_z)
+                # Other rotation modes are rounded as XYZ angles
+                if ob.rotation_mode == "QUATERNION":
+                    euler = ob.rotation_quaternion.to_euler()
+                elif ob.rotation_mode == "AXIS_ANGLE":
+                    angle, *axis = ob.rotation_axis_angle
+                    euler = Quaternion(axis, angle).to_euler()
+                else:
+                    euler = ob.rotation_euler
+                euler.x = math.radians(round(math.degrees(euler.x), self.precision))
+                euler.y = math.radians(round(math.degrees(euler.y), self.precision))
+                euler.z = math.radians(round(math.degrees(euler.z), self.precision))
+                if ob.rotation_mode == "QUATERNION":
+                    ob.rotation_quaternion = euler.to_quaternion()
+                elif ob.rotation_mode == "AXIS_ANGLE":
+                    axis, angle = euler.to_quaternion().to_axis_angle()
+                    ob.rotation_axis_angle = (angle, *axis)
 
             if self.dimensions:
-                dim_x = round(ob.dimensions.x, self.precision)
-                dim_y = round(ob.dimensions.y, self.precision)
-                dim_z = round(ob.dimensions.z, self.precision)
+                # A size that would round to 0 stays as it is
+                dim_x = round(ob.dimensions.x, self.precision) or ob.dimensions.x
+                dim_y = round(ob.dimensions.y, self.precision) or ob.dimensions.y
+                dim_z = round(ob.dimensions.z, self.precision) or ob.dimensions.z
                 ob.dimensions = Vector((dim_x, dim_y, dim_z))
         dg.update()
         self.report({"INFO"}, "Object dimensions normalized")
