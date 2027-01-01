@@ -8,6 +8,7 @@ from ..ui.draw import primitives as draw, draw_scope, Role
 from ..ui.draw import safe_handler_add, safe_handler_remove
 from ..ui.draw.theme import get_theme
 from ..ui.hud import HUDOverlay, HUDParam, build_help, capture_event
+from ..utils.undo_history import UndoHistory
 
 _ACTIVE_HANDLES = set()
 
@@ -44,7 +45,8 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
     hover_point_2d = None
     
     # Undo tracking
-    undo_steps = 0
+    _history = None
+    _mesh_version = 0       # bumped on every edit
     
     # Drawing data
     shader = None
@@ -87,8 +89,8 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
         self.mouse_pos = (event.mouse_region_x, event.mouse_region_y)
         
         # Initialize drawing
-        self.undo_steps = 0
-        bpy.ops.ed.undo_push(message="Start Quick Connect")
+        self._history = UndoHistory("Quick Connect")
+        self._mesh_version = 0
         
         self._build_overlays(context.region)
         self._last_event = capture_event(event, getattr(self, "_last_event", None))
@@ -226,6 +228,7 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
         elif event.type == 'SPACE' and event.value == 'PRESS':
             self.remove_handler(context)
             context.workspace.status_text_set(None)
+            self._history.close(self._mesh_version)
             return {'FINISHED'}
 
         elif event.type in {'RIGHTMOUSE', 'ESC'}:
@@ -233,8 +236,9 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
             context.workspace.status_text_set(None) # Clear status bar
             
             # Undo changes made during the session
-            for _ in range(self.undo_steps):
-                bpy.ops.ed.undo()
+            while self._history.undo(self._mesh_version):
+                self._mesh_version += 1
+                self._history.mark_saved(self._mesh_version)
                 
             return {'CANCELLED'}
 
@@ -333,6 +337,12 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
                 closest_index = v.index
         return closest_index
 
+    def _begin_edit(self):
+        """Call right before the mesh or its selection changes."""
+        self._history.before(self._mesh_version)
+        self._history.done()
+        self._mesh_version += 1
+
     def connect_verts(self, context):
         obj = context.active_object
         bm = bmesh.from_edit_mesh(obj.data)
@@ -348,6 +358,8 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
             # We need to use bpy.ops.mesh.vert_connect_path to cut across edges (J-key behavior)
             # This operator works on selection.
             
+            self._begin_edit()
+            
             # Deselect all using bmesh to avoid undo step
             for v in bm.verts: v.select = False
             for e in bm.edges: e.select = False
@@ -360,9 +372,7 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
             bmesh.update_edit_mesh(obj.data)
             
             # Call the operator
-            bpy.ops.ed.undo_push(message="Connect Verts")
             bpy.ops.mesh.vert_connect_path()
-            self.undo_steps += 1
             
         except ValueError:
             self.report({'WARNING'}, "Could not connect vertices")
@@ -388,8 +398,7 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
         try:
             edge = bm.edges[self.preview_edge_index]
             
-            bpy.ops.ed.undo_push(message="Split Edge")
-            self.undo_steps += 1
+            self._begin_edit()
             
             res = bmesh.ops.subdivide_edges(bm, edges=[edge], cuts=1)
             new_vert = res['geom_inner'][0]
@@ -416,7 +425,6 @@ class IOPS_OT_Mesh_Quick_Connect(bpy.types.Operator):
                     
                     bmesh.update_edit_mesh(obj.data)
                     bpy.ops.mesh.vert_connect_path()
-                    self.undo_steps += 1
             
             # Set new start vertex
             bm = bmesh.from_edit_mesh(obj.data)
