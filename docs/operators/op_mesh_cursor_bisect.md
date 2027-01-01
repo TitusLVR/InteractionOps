@@ -32,7 +32,7 @@ Cuts the mesh with a plane anchored to the 3D cursor and aligned to the face and
 | <kbd>N</kbd> | Cycle mark type: Seam → Sharp → Crease → Bevel |
 | <kbd>I</kbd> | Show distance info near the cursor |
 | <kbd>Z</kbd> | Deselect all |
-| <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last cut |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last cut, one cut per press |
 | <kbd>MMB</kbd> / <kbd>Wheel</kbd> | Navigate the viewport |
 | <kbd>Tab</kbd> | More Options: list every option in the HUD, or only the main ones |
 | <kbd>H</kbd> | Show / hide the help legend: every key of the tool, hidden until you press it |

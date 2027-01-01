@@ -20,6 +20,7 @@ from ..utils.cursor_bisect_core import (walk_island, normals_split, DELIMIT_LABE
                                         SNAP_SOURCE_LABELS, next_snap_source,
                                         oriented_extents, bounds_layout,
                                         bounds_split, AXES)
+from ..utils.undo_history import UndoHistory
 from ..ui.hud import (HUDOverlay, HUDParam, MoreOptions, build_help, capture_event,
                       more_options_property)
 from ..ui.hud.more import MORE_OPTIONS_HELP
@@ -330,6 +331,7 @@ class IOPS_OT_Mesh_Cursor_Bisect(bpy.types.Operator):
     _distance_cache = None   # distance info of the hovered edge, refreshed by _sync_hud_state each draw
     hover_valid = False      # True after a MOUSEMOVE hit, False after a miss
     _mesh_version = 0        # Bumped on every cut / selection change; keys the island cache
+    _history = None          # UndoHistory: Ctrl+Z inside the tool
     _island_cache = None     # (key, frozenset) of the last delimited face set
     _bvh_cache = None        # {(obj name, _mesh_version): (BVHTree, face map)} for hover picking
 
@@ -1170,10 +1172,10 @@ class IOPS_OT_Mesh_Cursor_Bisect(bpy.types.Operator):
 
         # Execute bisect (or fill cut)
         elif event.type == 'LEFTMOUSE' and event.value == 'PRESS':
-            if self.fill_cut_mode:
-                self.execute_fill_cut(context)
-            else:
-                self.execute(context)
+            self._history.before(self._mesh_version)
+            cut = self.execute_fill_cut if self.fill_cut_mode else self.execute
+            if 'FINISHED' in cut(context):
+                self._history.done()
             return {'RUNNING_MODAL'}
 
         # Cycle snap source: Face Edge <-> Selection Bounds
@@ -1229,8 +1231,11 @@ class IOPS_OT_Mesh_Cursor_Bisect(bpy.types.Operator):
 
         # Undo with Ctrl+Z
         elif event.type == 'Z' and event.value == 'PRESS' and event.ctrl and not event.shift:
-            bpy.ops.ed.undo()
+            if not self._history.undo(self._mesh_version):
+                self.report({'INFO'}, "No cuts to undo")
+                return {'RUNNING_MODAL'}
             self._mesh_version += 1
+            self._history.mark_saved(self._mesh_version)
             self._island_cache = None
             # Refresh the bmesh data after undo
             if self.hit_obj and self.hit_obj.mode == 'EDIT':
@@ -1277,6 +1282,7 @@ class IOPS_OT_Mesh_Cursor_Bisect(bpy.types.Operator):
 
         # Cancel operator
         elif event.type == 'ESC':
+            self._history.close(self._mesh_version)
             self.cancel(context)
             return {'CANCELLED'}
 
@@ -1285,8 +1291,6 @@ class IOPS_OT_Mesh_Cursor_Bisect(bpy.types.Operator):
 
     def execute(self, context):
         """Execute the bisect operation on all selected mesh objects in edit mode"""
-         # Push undo state before operation
-        bpy.ops.ed.undo_push(message="Cursor Bisect")
         self._mesh_version += 1
 
         # Get all selected mesh objects in edit mode
@@ -2365,7 +2369,6 @@ class IOPS_OT_Mesh_Cursor_Bisect(bpy.types.Operator):
             self.report({'WARNING'}, "No fill cut positions available")
             return {'CANCELLED'}
 
-        bpy.ops.ed.undo_push(message="Fill Cut Bisect")
         self._mesh_version += 1
 
         edit_objects = [obj for obj in context.selected_objects
@@ -2964,6 +2967,7 @@ class IOPS_OT_Mesh_Cursor_Bisect(bpy.types.Operator):
         # Reset runtime/raycast state
         self._bvh_cache = {}
         self._mesh_version += 1
+        self._history = UndoHistory("Cursor Bisect")
         self.hit_location = None
         self.hit_normal = None
         self.hit_obj = None

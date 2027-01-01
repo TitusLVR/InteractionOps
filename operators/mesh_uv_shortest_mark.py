@@ -6,6 +6,7 @@ from ..ui.draw import primitives as draw_prim
 from ..ui.hud import (HUDOverlay, HUDParam, MoreOptions, build_help, capture_event,
                       more_options_property)
 from ..ui.hud.more import MORE_OPTIONS_HELP
+from ..utils.undo_history import UndoHistory
 import bpy_extras
 import blf
 from mathutils import Vector
@@ -124,6 +125,9 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
     flow_angle = DEFAULT_FLOW_ANGLE
     sharp_angle = DEFAULT_SHARP_ANGLE
     _angle_marked = False
+    _history = None          # UndoHistory: Ctrl+Z inside the tool
+    _marks_version = 0       # bumped on every change of marks
+    _angle_before = ()       # _angle_marked before each edit, for undo
     smooth_level = 0
     curvature = 0
     arch_strength = 0
@@ -1336,7 +1340,7 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
         if proposal == original:
             self.report({'INFO'}, "Smooth: no changes")
             return
-        bpy.ops.ed.undo_push(message="Smooth Marked Edges")
+        self._begin_edit()
         bm = bmesh.from_edit_mesh(obj.data)
         self._cache_layers(bm)
         bm.edges.ensure_lookup_table()
@@ -1520,6 +1524,29 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
 
         return best_idx
 
+    # ─── Undo ────────────────────────────────────────────────────────
+
+    def _begin_edit(self):
+        """Call right before marks change: one Ctrl+Z takes back one edit."""
+        self._history.before(self._marks_version)
+        self._history.done()
+        self._marks_version += 1
+        self._angle_before.append(self._angle_marked)
+
+    def _undo_edit(self, context):
+        had_anchor = self.anchor_vert_index >= 0
+        self.anchor_vert_index = -1
+        if self._history.undo(self._marks_version):
+            self._marks_version += 1
+            self._history.mark_saved(self._marks_version)
+            self._angle_marked = self._angle_before.pop()
+            self._invalidate_graph_cache()
+        elif not had_anchor:
+            self.report({'INFO'}, "No marks to undo")
+        self._update_path(context)
+        self._update_status(context)
+        context.area.tag_redraw()
+
     # ─── Mark execution ──────────────────────────────────────────────
 
     def _execute_mark(self, context):
@@ -1529,7 +1556,7 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
         if obj.mode != 'EDIT':
             return
 
-        bpy.ops.ed.undo_push(message="UV Shortest Path Mark")
+        self._begin_edit()
 
         bm = bmesh.from_edit_mesh(obj.data)
         self._cache_layers(bm)
@@ -1556,7 +1583,7 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
         if obj.mode != 'EDIT':
             return
 
-        bpy.ops.ed.undo_push(message="Clear Marked Path")
+        self._begin_edit()
 
         bm = bmesh.from_edit_mesh(obj.data)
         self._cache_layers(bm)
@@ -1586,8 +1613,7 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
 
         clearing = self._angle_marked
         mark_label = BARRIER_LABELS[self.mark_type]
-        action = "Clear" if clearing else "Mark"
-        bpy.ops.ed.undo_push(message=f"{action} {mark_label} by Angle")
+        self._begin_edit()
 
         bm = bmesh.from_edit_mesh(obj.data)
         self._cache_layers(bm)
@@ -1942,6 +1968,8 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
         self.barrier_coords = []
         self._current_mouse_coord = (0, 0)
         self._angle_marked = False
+        self._angle_before = []
+        self._history = UndoHistory("UV Shortest Path Mark")
         self.anchor_vert_index = -1
         self.anchor_coords = []
         self._target_vert_index = -1
@@ -2268,12 +2296,7 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
             and event.ctrl
             and not event.shift
         ):
-            self.anchor_vert_index = -1
-            bpy.ops.ed.undo()
-            self._invalidate_graph_cache()
-            self._update_path(context)
-            self._update_status(context)
-            context.area.tag_redraw()
+            self._undo_edit(context)
             return {'RUNNING_MODAL'}
 
         # Finish
@@ -2284,6 +2307,7 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
 
         # Cancel
         elif event.type == 'ESC':
+            self._history.close(self._marks_version)
             self._save_scene_props(context)
             self._cleanup(context)
             return {'CANCELLED'}

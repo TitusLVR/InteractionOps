@@ -24,7 +24,7 @@ Marks seams, sharp edges, crease or bevel weight along the shortest path across 
 | <kbd>Alt</kbd>+<kbd>Wheel</kbd> | Sharp angle threshold |
 | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Wheel</kbd> | Curvature bias (convex ↔ concave) |
 | <kbd>Ctrl</kbd>+<kbd>Alt</kbd>+<kbd>Wheel</kbd> | Arch strength (Build mode) |
-| <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last mark |
+| <kbd>Ctrl</kbd>+<kbd>Z</kbd> | Undo the last mark, one per press |
 | <kbd>MMB</kbd> / <kbd>Wheel</kbd> | Navigate the viewport |
 | <kbd>Tab</kbd> | Show / hide More Options in the HUD |
 | <kbd>H</kbd> | Show / hide the help legend (every key of the tool, collapsed at the start) |
