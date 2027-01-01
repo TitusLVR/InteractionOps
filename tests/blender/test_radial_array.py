@@ -364,6 +364,79 @@ def test_replace_redo():
     assert len(clones()) == 2, len(clones())
 
 
+def _replace_scene(tilted, children):
+    """A and B off the pivot (A active), optionally with a child of A and a rotated, scaled A."""
+    reset()
+    a = cube("A", location=(1.2, 0.5, 0.3))
+    b = cube("B", location=(1.9, 0.4, 0.0))
+    if tilted:
+        a.rotation_euler = (0.3, -0.4, 0.9)
+        a.scale = (1.0, 2.0, 0.5)
+    if children:
+        bpy.context.view_layer.update()
+        c = cube("C", location=(0.0, 0.0, 0.6))
+        c.parent = a
+    bpy.context.scene.cursor.location = (-0.4, -0.7, 0.1)
+    select(a, b, active=a)
+    return [ob for ob in bpy.data.objects if ob.type == "MESH"]
+
+
+def _rounded(objs):
+    bpy.context.view_layer.update()
+    return sorted(tuple(round(v, 3) + 0.0 for row in ob.matrix_world for v in row) for ob in objs)
+
+
+def test_replace_lands_on_the_same_slots_as_duplicate():
+    """Replace = the sources in slot 0 plus linked copies in the other slots: the same places as
+    Duplicate with Start Point, whatever the other settings are."""
+    variants = {
+        "plain": {},
+        "radius": {"use_radius": True, "radius": 2.5},
+        "axis offset": {"axis_offset": 0.7},
+        "half circle": {"arc_mode": "180"},
+        "active to cursor": {"arc_mode": "CURSOR", "pivot_mode": "ACTIVE"},
+        "median": {"pivot_mode": "MEDIAN_CURSOR"},
+        "local rotation": {"local_rot": (0.2, 0.5, -0.3)},
+        "random": {"align_mode": "RANDOM_ALL"},
+        "rotate": {"align_mode": "ROTATE"},
+        "start point": {"skip_first": True},
+        "locked": {"locked_slots_data": "2,3", "is_baked": True, "baked_axis": (0.0, 0.0, 1.0)},
+    }
+    bad = []
+    for name, extra in variants.items():
+        for source in ("GROUP", "ACTIVE", "HIERARCHY"):
+            for tilted in (False, True):
+                kw = {"count": 5, "pivot_mode": "CURSOR", "axis_mode": "GZ", "source_mode": source, **extra}
+                children = source == "HIERARCHY"
+                _replace_scene(tilted, children)
+                assert run(**{**kw, "clone_mode": "DUPLICATE", "skip_first": True}) == {"FINISHED"}, name
+                want = _rounded(clones())
+                sources = _replace_scene(tilted, children)
+                moved = [ob for ob in sources if source == "GROUP" or ob.name != "B"]
+                assert run(**{**kw, "clone_mode": "REPLACE"}) == {"FINISHED"}, name
+                got = _rounded(moved + clones())
+                if got != want:
+                    bad.append((name, source, "tilted" if tilted else "straight", len(got), len(want)))
+    assert not bad, "\n".join(str(b) for b in bad)
+
+
+def test_replace_pool_overflow_and_locked():
+    """Pool: each source takes its slot, the rest are copies of the untouched sources."""
+    for extra in ({}, {"local_rot": (0.2, 0.5, -0.3), "align_mode": "ROTATE"}, {"use_radius": True, "radius": 2.5},
+                  {"locked_slots_data": "1,3", "is_baked": True, "baked_axis": (0.0, 0.0, 1.0)}):
+        kw = {"count": 6, "pivot_mode": "CURSOR", "axis_mode": "GZ", "source_mode": "POOL", **extra}
+        _replace_scene(True, False)
+        assert run(**{**kw, "clone_mode": "DUPLICATE"}) == {"FINISHED"}
+        want = _rounded(clones())
+        a, b = _replace_scene(True, False)
+        before = _rounded([b])
+        assert run(**{**kw, "clone_mode": "REPLACE"}) == {"FINISHED"}
+        locked = "locked_slots_data" in extra
+        if locked:
+            assert _rounded([b]) == before, "the source of a locked slot stays where it is"
+        assert _rounded(([a] if locked else [a, b]) + clones()) == want, extra
+
+
 def prefs():
     return bpy.context.preferences.addons[ADDON].preferences
 
@@ -978,6 +1051,8 @@ TESTS = [
     test_modal_undo_redo_history,
     test_match_redo,
     test_replace_redo,
+    test_replace_lands_on_the_same_slots_as_duplicate,
+    test_replace_pool_overflow_and_locked,
     test_remembered_settings_sanitised,
     test_remember_off_resets,
     test_preferences_saved_section,

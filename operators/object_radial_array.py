@@ -543,16 +543,6 @@ def _compute_arc(self, axis_vec):
     return sweep, step, n - 1
 
 
-def _clone_matrix(pivot_co, axis_vec, angle, source_mw):
-    """Position-only world matrix for a clone of a source root at the given angle
-    around pivot. Alignment is applied as a separate post-rotation via
-    `_alignment_extra_rot`."""
-    R = Matrix.Rotation(angle, 4, axis_vec)
-    T_to   = Matrix.Translation(pivot_co)
-    T_from = Matrix.Translation(-pivot_co)
-    return T_to @ R @ T_from @ source_mw
-
-
 def _aligned_clone_mw(align_mode, pivot_co, axis_vec, base_mw,
                       seed, slot_index,
                       local_rot=(0.0, 0.0, 0.0)):
@@ -607,12 +597,6 @@ def _clone_step_deg(op):
     return step
 
 
-def _iter_clone_angles(start_offset, step, n_clones, start_index=1):
-    """Yield (clone_index, angle) for each clone. Index 0 reserved for source position."""
-    for i in range(start_index, n_clones + 1):
-        yield i, start_offset + i * step
-
-
 def _natural_radius(op):
     """Distance from pivot to the ring anchor (the active object, or the
     selection's median with Median-Cursor). The preview ring uses this so it
@@ -635,29 +619,6 @@ def _effective_radius(op):
         return op.radius_override
     r = _natural_radius(op)
     return r if r > 1e-6 else 1.0
-
-
-def _effective_source_mw(source_mw, pivot_co, axis_vec, radius_override):
-    """If radius_override is set, scale (or place) the source's radial offset in
-    the rotation plane so its in-plane distance from pivot equals the override.
-    Axial component is preserved. When the source coincides with the pivot the
-    direction is picked from the rotation frame's `right` so the slot has a
-    deterministic anchor and clones still appear."""
-    if radius_override is None:
-        return source_mw
-    offset = source_mw.translation - pivot_co
-    axial = axis_vec * offset.dot(axis_vec)
-    radial = offset - axial
-    cur = radial.length
-    if cur < 1e-6:
-        right, _ = _arc_frame(axis_vec)
-        scaled = right * radius_override
-    else:
-        scaled = radial * (radius_override / cur)
-    new_translation = pivot_co + axial + scaled
-    M = source_mw.copy()
-    M.translation = new_translation
-    return M
 
 
 def _mouse_on_rot_plane(context, event, pivot_co, axis_vec):
@@ -2635,10 +2596,14 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
         if not subtrees:
             return
 
-        # Replace mode never creates objects for the first N slots — it moves the
-        # source objects themselves. Only the (count - N) overflow slots become
-        # linked instances. No working collection in pure Replace.
+        # Replace moves the sources into the ring; only the slots left over get
+        # linked copies. Slots, orientation and locks are the same as for the
+        # other clone types. The sources move last: every slot matrix and every
+        # copy is made from where they stand now.
         replace_mode = (self.clone_mode == CLONE_REPLACE)
+        if replace_mode:
+            start_index = 0        # slot 0 is for the sources themselves
+        moves = []                 # Replace: (subtree, delta) of the sources
         ra_coll = None
         edit_empty = getattr(self, "_edit_empty", None)
         if edit_empty is not None:
@@ -2653,6 +2618,9 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
             ra_coll = _new_array_collection(context, subtrees[0][0][0])
 
         def _clone_subtree(subtree, delta):
+            nonlocal ra_coll
+            if ra_coll is None:            # Replace makes it with its first copy
+                ra_coll = _new_array_collection(context, subtrees[0][0][0])
             clone_map = {}
             for child_obj, _rel in subtree:
                 new = child_obj.copy()
@@ -2693,69 +2661,17 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                     child_obj.matrix_world = delta @ child_obj.matrix_world
                 except ReferenceError:
                     pass
-            try:
-                created_roots.append(subtree[0][0])
-            except (ReferenceError, IndexError):
-                pass
 
-        if replace_mode:
-            # Replace only makes sense with one source per slot — that's pool fill.
-            # In group-rigid mode, every "slot" multiplies the whole selection, so
-            # there's nothing to "replace into" with the same source set.
-            N = len(subtrees)
-            used = set()
-            if self.source_mode == SOURCE_POOL:
-                for i, (delta, subtree, _slot_pos) in enumerate(_pool_fill_iter(self, axis_vec)):
-                    sub_id = id(subtree)
-                    if sub_id in used:
-                        # extras (count > N): can't move the same source twice, so
-                        # fall back to a linked instance.
-                        if ra_coll is None:
-                            ra_coll = _new_array_collection(context, subtrees[0][0][0])
-                        _clone_subtree(subtree, delta)
-                    else:
-                        used.add(sub_id)
-                        _replace_subtree(subtree, delta)
-            else:
-                # Treat the whole selection as one rigid group: move it to slot 0.
-                anchor_raw = Matrix.Translation(_group_anchor_co(self))
-                anchor_eff = _effective_source_mw(anchor_raw, self.pivot_co, axis_vec,
-                                                  self.radius_override if self.radius_override is not None else _effective_radius(self))
-                anchor_base_raw = _build_anchor_matrix(self)
-                _replace_params = _arc_params(self, axis_vec)
-                replace_center = _replace_params[0] if _replace_params is not None else self.pivot_co
-                M_slot0 = _clone_matrix(self.pivot_co, axis_vec, _arc_effective_start(self, axis_vec), anchor_eff)
-                # Base orientation per align mode for slot 0; R_step co-rotates per slot.
-                anchor_actual = _base_anchor(_anchor_align(self), anchor_base_raw, axis_vec, M_slot0.translation, replace_center)
-                base0 = anchor_actual.copy()
-                base0.translation = M_slot0.translation
-                M_final0 = _aligned_clone_mw(self.align_mode, replace_center, axis_vec,
-                                             base0, self.pool_seed, 0,
-                                             local_rot=tuple(self.local_rot))
-                # Divide by the RAW (untilted) anchor — the tilt is carried by
-                # M_final0; dividing by the tilted anchor would cancel it.
-                delta = M_final0 @ anchor_base_raw.inverted()
-                for subtree in subtrees:
-                    _replace_subtree(subtree, delta)
-                # Build the rest as instances around the ring.
-                if ra_coll is None:
-                    ra_coll = _new_array_collection(context, subtrees[0][0][0])
-                for ci, angle in _iter_clone_angles(_arc_effective_start(self, axis_vec), step, n_clones, start_index=start_index):
-                    M_anchor = _clone_matrix(self.pivot_co, axis_vec, angle, anchor_eff)
-                    R_step = Matrix.Rotation(ci * step, 4, axis_vec).to_3x3()
-                    base_i = (R_step @ anchor_actual.to_3x3()).to_4x4()
-                    base_i.translation = M_anchor.translation
-                    M_final = _aligned_clone_mw(self.align_mode, replace_center, axis_vec,
-                                                base_i, self.pool_seed, ci,
-                                                local_rot=tuple(self.local_rot))
-                    delta_i = M_final @ anchor_base_raw.inverted()
-                    for subtree in subtrees:
-                        _clone_subtree(subtree, delta_i)
-        elif self.source_mode == SOURCE_POOL:
+        if self.source_mode == SOURCE_POOL:
+            # Replace: source i takes slot i, random copies fill the rest.
+            n_sources = len(subtrees) if replace_mode else 0
             for s, (delta, subtree, _slot_pos) in enumerate(_pool_fill_iter(self, axis_vec)):
                 if s in self.locked_slots:
                     continue
-                _clone_subtree(subtree, delta)
+                if s < n_sources:
+                    moves.append((subtree, delta))
+                else:
+                    _clone_subtree(subtree, delta)
         else:
             params = _arc_params(self, axis_vec)
             if params is None:
@@ -2794,7 +2710,14 @@ class IOPS_OT_Object_Radial_Array(bpy.types.Operator):
                 # clones would tumble instead of staying flat in the axis plane.
                 delta = M_final @ anchor_raw.inverted()
                 for subtree in subtrees:
-                    _clone_subtree(subtree, delta)
+                    if replace_mode and ci == 0:
+                        moves.append((subtree, delta))
+                    else:
+                        _clone_subtree(subtree, delta)
+
+        for subtree, delta in moves:
+            _replace_subtree(subtree, delta)
+        created_roots[:0] = [subtree[0][0] for subtree, _delta in moves]
 
         if not replace_mode and ra_coll is not None:
             self._finish_array_empty(context, ra_coll, created_roots, axis_vec)
