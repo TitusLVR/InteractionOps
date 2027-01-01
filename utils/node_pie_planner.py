@@ -99,8 +99,53 @@ def pick_source(node: NodeDesc, from_socket: str | int | None) -> SocketDesc | N
     return usable[0]
 
 
+#: The data input of nodes whose first compatible input is a setting (a
+#: factor, a strength, a selection). The first name whose type is exactly the
+#: source's wins, else the first compatible one; geometry and shaders, which
+#: fit none of them, fall through to the first compatible input. "" is the
+#: empty socket that adds an item.
+PREFERRED_INPUTS = {
+    "ShaderNodeBump": ("Height", "Normal"),
+    "ShaderNodeNormalMap": ("Color",),
+    "ShaderNodeHueSaturation": ("Color",),
+    "ShaderNodeInvert": ("Color",),
+    "ShaderNodeRGBCurve": ("Color",),
+    "ShaderNodeVectorCurve": ("Vector",),
+    "ShaderNodeFloatCurve": ("Value",),
+    "ShaderNodeMix": ("A",),  # only the pair of the current data type is enabled
+    "GeometryNodeCaptureAttribute": ("",),
+    "GeometryNodeStoreNamedAttribute": ("Value",),
+    "GeometryNodeProximity": ("Sample Position",),
+}
+
+#: The main output of nodes where a side output can match a downstream type
+#: exactly (Alpha is a plain value, and so is a factor input).
+PREFERRED_OUTPUTS = {
+    "ShaderNodeValToRGB": "Color",
+    "ShaderNodeTexImage": "Color",
+    "GeometryNodeImageTexture": "Color",
+    "GeometryNodeCaptureAttribute": "",
+}
+
+
+def _fits(a: str, b: str) -> bool:
+    """`is_compatible`, and an empty item socket (CUSTOM) takes any field."""
+    if "CUSTOM" in (a, b):
+        return a in IMPLICIT_GROUP or b in IMPLICIT_GROUP
+    return is_compatible(a, b)
+
+
 def pick_target(node: NodeDesc, source_type: str) -> SocketDesc | None:
-    """First input on the spawned node that `source_type` can meaningfully feed."""
+    """Input on the spawned node to link `source_type` into: the preferred one
+    of its node type, else the first that it can meaningfully feed."""
+    names = PREFERRED_INPUTS.get(node.bl_idname, ())
+    preferred = [s for name in names for s in _usable(node.inputs)
+                 if s.name == name and _fits(source_type, s.type)]
+    for s in preferred:
+        if s.type == source_type:
+            return s
+    if preferred:
+        return preferred[0]
     for s in _usable(node.inputs):
         if is_compatible(source_type, s.type):
             return s
@@ -133,11 +178,16 @@ class SpawnPlan:
 def _splice_output(new: NodeDesc, to_socket_type: str) -> SocketDesc | None:
     """Output socket to splice the downstream link through.
 
-    Prioritizes exact type match, then compatible types, else None.
+    Prioritizes the main output of the node type, then an exact type match,
+    then compatible types, else None.
     """
     usable = _usable(new.outputs)
     if not usable:
         return None
+    name = PREFERRED_OUTPUTS.get(new.bl_idname)
+    for s in usable:
+        if s.name == name and _fits(s.type, to_socket_type):
+            return s
     for s in usable:
         if s.type == to_socket_type:
             return s

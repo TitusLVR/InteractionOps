@@ -321,3 +321,54 @@ def test_splice_warning_names_each_blocked_node_once():
     assert plan.warning.count("Output") == 1
     assert plan.warning == "cannot splice to Output, Other: no compatible output"
     assert plan.links_to_remove == ()
+
+
+def _sockets(*pairs):
+    return tuple(pl.SocketDesc(name, kind, i) for i, (name, kind) in enumerate(pairs))
+
+
+def test_pick_target_prefers_the_data_input_of_known_nodes():
+    bump = pl.NodeDesc("ShaderNodeBump", inputs=_sockets(
+        ("Strength", "VALUE"), ("Distance", "VALUE"), ("Height", "VALUE"), ("Normal", "VECTOR")))
+    assert pl.pick_target(bump, "VALUE").name == "Height"
+    assert pl.pick_target(bump, "RGBA").name == "Height"
+    assert pl.pick_target(bump, "VECTOR").name == "Normal"  # exact type
+    hue = pl.NodeDesc("ShaderNodeHueSaturation", inputs=_sockets(
+        ("Hue", "VALUE"), ("Saturation", "VALUE"), ("Color", "RGBA")))
+    assert pl.pick_target(hue, "VALUE").name == "Color"
+
+
+def test_pick_target_takes_the_enabled_pair_of_mix():
+    mix = pl.NodeDesc("ShaderNodeMix", inputs=(
+        pl.SocketDesc("Factor", "VALUE", 0),
+        pl.SocketDesc("A", "VALUE", 1, enabled=False),
+        pl.SocketDesc("A", "RGBA", 2),
+    ))
+    assert pl.pick_target(mix, "VALUE").index == 2
+
+
+def test_pick_target_falls_back_when_the_preferred_input_does_not_fit():
+    store = pl.NodeDesc("GeometryNodeStoreNamedAttribute", inputs=_sockets(
+        ("Geometry", "GEOMETRY"), ("Selection", "BOOLEAN"), ("Value", "VALUE")))
+    assert pl.pick_target(store, "GEOMETRY").name == "Geometry"
+    assert pl.pick_target(store, "VECTOR").name == "Value"
+    bare = pl.NodeDesc("ShaderNodeInvert", inputs=_sockets(("Factor", "VALUE")))
+    assert pl.pick_target(bare, "RGBA").name == "Factor"
+
+
+def test_capture_attribute_takes_fields_into_its_empty_socket():
+    capture = pl.NodeDesc(
+        "GeometryNodeCaptureAttribute",
+        inputs=_sockets(("Geometry", "GEOMETRY"), ("Selection", "BOOLEAN"), ("", "CUSTOM")),
+        outputs=_sockets(("Geometry", "GEOMETRY"), ("Selection", "BOOLEAN"), ("", "CUSTOM")),
+    )
+    assert pl.pick_target(capture, "VECTOR").index == 2
+    assert pl.pick_target(capture, "GEOMETRY").index == 0
+    assert pl._splice_output(capture, "BOOLEAN").index == 2
+    assert pl._splice_output(capture, "GEOMETRY").index == 0
+
+
+def test_splice_through_a_color_ramp_uses_color_not_alpha():
+    ramp = pl.NodeDesc("ShaderNodeValToRGB", outputs=_sockets(("Color", "RGBA"), ("Alpha", "VALUE")))
+    for downstream in ("VALUE", "RGBA", "VECTOR"):
+        assert pl._splice_output(ramp, downstream).name == "Color"

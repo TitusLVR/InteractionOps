@@ -207,10 +207,10 @@ GEO_RAYCAST = _slots(
     ("GeometryNodeSetPosition", "Set Position"),
     ("GeometryNodeStoreNamedAttribute", "Store Attribute"),
     ("ShaderNodeMath", "Math"),
-    ("ShaderNodeVectorMath", "Vector Math"),
-    ("ShaderNodeSeparateXYZ", "Separate XYZ"),
+    {"node": "ShaderNodeVectorMath", "text": "Vector Math", "from_socket": "Hit Position"},
+    {"node": "ShaderNodeSeparateXYZ", "text": "Separate XYZ", "from_socket": "Hit Position"},
     ("GeometryNodeSwitch", "Switch"),
-    ("GeometryNodeProximity", "Proximity"),
+    {"node": "GeometryNodeProximity", "text": "Proximity", "from_socket": "Hit Position"},
 )
 
 GEO_FALLBACK = _slots(
@@ -257,9 +257,12 @@ SHD_SHADER = _slots(
     None, None, None, None, None,
 )
 
+#: A new Mix node mixes floats, which would turn a color gray.
+MIX_COLOR = {"node": "ShaderNodeMix", "text": "Mix", "props": {"data_type": "RGBA"}}
+
 SHD_COLOR = _slots(
     ("ShaderNodeValToRGB", "Color Ramp"),
-    ("ShaderNodeMix", "Mix"),
+    MIX_COLOR,
     ("ShaderNodeMath", "Math"),
     ("ShaderNodeHueSaturation", "Hue/Sat"),
     ("ShaderNodeBrightContrast", "Bright/Contrast"),
@@ -303,7 +306,7 @@ SHD_TEX_NOISE = _slots(
 
 SHD_TEX_IMAGE = _slots(
     ("ShaderNodeValToRGB", "Color Ramp"),
-    ("ShaderNodeMix", "Mix"),
+    MIX_COLOR,
     ("ShaderNodeNormalMap", "Normal Map"),
     ("ShaderNodeBump", "Bump"),
     ("ShaderNodeSeparateColor", "Separate Color"),

@@ -140,7 +140,10 @@ def apply_plan(ntree, plan, active, new):
         to_node = _resolve(ntree, to_key, active, new)
         if from_node is None or to_node is None:
             continue
-        ntree.links.new(from_node.outputs[from_idx], to_node.inputs[to_idx])
+        # Dynamic: a link into the empty socket of Capture Attribute adds an
+        # item, whose output then has the index the empty output had.
+        ntree.links.new(from_node.outputs[from_idx], to_node.inputs[to_idx],
+                        handle_dynamic_sockets=True)
 
 
 class IOPS_OT_NodeSpawnConnected(bpy.types.Operator):
