@@ -2218,6 +2218,10 @@ class IOPS_OT_MeshVisualUV(bpy.types.Operator):
             self.report({'INFO'}, f"Sensitivity: {pct}%")
             return {'RUNNING_MODAL'}
 
+        if (event.ctrl and event.type in {'WHEELUPMOUSE', 'WHEELDOWNMOUSE'}
+                and self.state in (STATE_ROTATE, STATE_HANDLE_ROTATE)):
+            return self._modal_transform(context, event)   # rotation step
+
         if event.type in {'MIDDLEMOUSE', 'WHEELUPMOUSE', 'WHEELDOWNMOUSE',
                           'NDOF_MOTION', 'NDOF_BUTTON_PANZOOM'}:
             return {'PASS_THROUGH'}

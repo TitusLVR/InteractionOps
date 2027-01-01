@@ -137,6 +137,11 @@ class IOPS_OT_DragSnapUV(bpy.types.Operator):
         elif not y:
             return (dir[0], 0, 0)
 
+    def _dragged(self, context, event):
+        """True when the mouse went further since the press than a click with a shaky hand."""
+        moved = Vector((event.mouse_region_x, event.mouse_region_y)) - self.press_xy
+        return moved.length > context.preferences.inputs.drag_threshold_mouse
+
     def update_distances(self, context, event, kd):
         mouse_pos_uv = Vector(
             (
@@ -230,6 +235,7 @@ class IOPS_OT_DragSnapUV(bpy.types.Operator):
                 return {"FINISHED"}
             self.source = self.nearest
             self.lmb = True
+            self.press_xy = Vector((event.mouse_region_x, event.mouse_region_y))
 
         elif event.type == "X" and event.value == "PRESS":
             if self.source and self.target:
@@ -260,8 +266,8 @@ class IOPS_OT_DragSnapUV(bpy.types.Operator):
                 self.report({"WARNING"}, "WRONG SOURCE OR TARGET")
                 self.clear_draw_handlers()
                 return {"CANCELLED"}
-            elif not self.target:
-                self.source = self.nearest
+            elif not self.target or self.target == self.source or not self._dragged(context, event):
+                self.target = None
                 self.report({"INFO"}, "Click target now...")
             else:
                 self.execute(context)

@@ -1070,11 +1070,13 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
 
         i = 0
         out_edges = []
+        out_verts = set()   # vertices behind verts[i] on the new path
         while i < len(verts) - 1:
             # Default: keep the single original edge from verts[i] to verts[i+1]
             best_j = i + 1
             best_sub = [edge_indices[i]]
             best_improvement = 0.0
+            kept_edges = set(out_edges)
 
             # Try shortcuts from verts[i] to verts[j] for j up to i + window.
             # Pick the j with the largest length reduction vs. the original
@@ -1086,7 +1088,9 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
                 # Forbid: outer forbidden set + all path vertices outside
                 # [i, j]. Allow verts[i], verts[j], and any vertex strictly
                 # between them (the alternative route may use them).
-                locally_forbidden = set(outer)
+                # The new path so far is forbidden too: a detour that ran back
+                # over it would leave a dead end instead of a closed mark.
+                locally_forbidden = outer | out_verts
                 for k, v in enumerate(verts):
                     if k < i or k > j:
                         locally_forbidden.add(v.index)
@@ -1105,6 +1109,10 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
                     )
                 if not alt:
                     continue
+                # The ends of a closed path are one vertex, so the shortcut
+                # can be an edge that the path keeps elsewhere.
+                if not kept_edges.isdisjoint(alt) or not set(alt).isdisjoint(edge_indices[j:]):
+                    continue
                 alt_len = subpath_length(alt)
                 if alt_len < original_len:
                     improvement = original_len - alt_len
@@ -1114,6 +1122,7 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
                         best_sub = alt
 
             out_edges.extend(best_sub)
+            out_verts |= self._segment_verts(bm, best_sub, verts[i])
             i = best_j
 
         return out_edges
@@ -1239,9 +1248,13 @@ class IOPS_OT_Mesh_UV_Shortest_Mark(bpy.types.Operator):
                     continue
                 start_vert = bm.verts[start_vi]
                 current = chain_edges
+                # Keep off the other marks: two sides of one closed mark
+                # would collapse onto the same route.
+                others = {v.index for ei in (original - set(chain_edges)) | proposal
+                          for v in bm.edges[ei].verts}
                 for _ in range(iterations):
                     smoothed = self._smooth_path(
-                        bm, current, start_vert, forbidden_verts=None
+                        bm, current, start_vert, forbidden_verts=others
                     )
                     if not smoothed or smoothed == current:
                         current = smoothed or current
