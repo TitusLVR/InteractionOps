@@ -10,10 +10,12 @@ import math
 import os
 import sys
 import traceback
+from types import SimpleNamespace
 
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Matrix
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from _isolation import require_isolated_user_resources  # noqa: E402
@@ -245,6 +247,61 @@ def test_offset_redo_is_identical_and_no_edges_cancels():
     assert bpy.ops.iops.mesh_field_offset_edge_slide("EXEC_DEFAULT", factor=1.0) == {"CANCELLED"}
 
 
+class _SlideStandIn:
+    """A slide operator without Blender's modal: its methods bound here, seen from the top at 400 px per unit."""
+
+    def __init__(self, name, start):
+        from InteractionOps.operators.falloff import domain, slide
+        cls = getattr(slide, name)
+        self._cls, self.factor, self._start_xy, self._input = cls, 0.0, start, ""
+        self._region = SimpleNamespace(width=800, height=800)
+        self._rv3d = SimpleNamespace(perspective_matrix=Matrix.Identity(4))
+        if hasattr(cls, "_build"):
+            assert self._build(bpy.context)
+        self._domain = domain.collect_domain(bpy.context)
+        self._P0 = self._domain.P.copy()
+        self._begin(bpy.context, None)
+
+    def report(self, kinds, message):
+        raise AssertionError(message)
+
+    def __getattr__(self, name):
+        attr = getattr(self._cls, name)
+        return attr.__get__(self) if hasattr(attr, "__get__") else attr
+
+    def drag(self, dx, dy):
+        x, y = self._start_xy
+        self._update_amount(bpy.context, SimpleNamespace(mouse_region_x=x + dx, mouse_region_y=y + dy,
+                                                         shift=False, ctrl=False))
+        return self.factor
+
+
+def test_mouse_slides_evenly_spaced_loops():
+    """The two new loops of Offset Edge Slide go opposite ways: their mean direction is zero. Dragging away from
+    the loop opens them, at the speed of the mouse (a rail is 0.2 long, 80 px)."""
+    for side in (1, -1):
+        a, b = setup_scene()
+        select_edges(a, on_row)
+        op = _SlideStandIn("IOPS_OT_mesh_field_offset_edge_slide", (410, 400 + 15 * side))
+        f = op.drag(0, 40 * side)
+        assert abs(f - 0.5) < 1e-3, (side, f)
+        assert abs(op.drag(50, 0)) < 1e-3
+
+
+def test_mouse_slides_a_ring_on_a_flat_disc():
+    """Edge Slide on a ring whose rails point outwards all around: the rail nearest to the mouse counts."""
+    obj = cylinder()
+    bm = bm_of(obj)
+    for v in bm.verts:
+        v.co *= 0.5 + 0.25 * v.co.z     # three flat rings, r = 0.25, 0.5, 0.75
+        v.co.z = 0.0
+    bmesh.update_edit_mesh(obj.data)
+    select_edges(obj, lambda co: abs(co.length - 0.5) < 1e-3)
+    op = _SlideStandIn("IOPS_OT_mesh_field_edge_slide", (600, 400))
+    assert abs(abs(op.drag(50, 0)) - 0.5) < 1e-3, op.factor
+    assert op.drag(50, 0) == -op.drag(-50, 0)
+
+
 TESTS = [
     test_idname_resolves,
     test_open_row_on_grid_ramps_along_field,
@@ -257,6 +314,8 @@ TESTS = [
     test_no_selected_edges_moves_nothing,
     test_offset_wedge_from_zero_end,
     test_offset_redo_is_identical_and_no_edges_cancels,
+    test_mouse_slides_evenly_spaced_loops,
+    test_mouse_slides_a_ring_on_a_flat_disc,
 ]
 
 

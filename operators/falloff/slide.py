@@ -161,18 +161,24 @@ class _SlideMixin(FalloffOpMixin):
         self.factor = 0.0
         self._d2, self._sign = None, 1.0
         P0 = self._P0
+        mouse = Vector(self._start_xy)
         for T, sign in ((self._TA, 1.0), (self._TB, -1.0)):
-            has = np.linalg.norm(T - P0, axis=1) > 1e-9
-            if not has.any():
-                continue
-            a = view3d_utils.location_3d_to_region_2d(
-                self._region, self._rv3d, Vector(P0[has].mean(axis=0)))
-            b = view3d_utils.location_3d_to_region_2d(
-                self._region, self._rv3d, Vector(T[has].mean(axis=0)))
-            if a is None or b is None or (b - a).length < 1.0:
-                continue
-            self._d2, self._sign = b - a, sign
-            break
+            # The rail on screen nearest to the mouse. Not the mean of the rails: those of
+            # the two new loops, or of a ring, point opposite ways and cancel out.
+            best = None
+            for row in np.flatnonzero(np.linalg.norm(T - P0, axis=1) > 1e-9):
+                a = view3d_utils.location_3d_to_region_2d(
+                    self._region, self._rv3d, Vector(P0[row]))
+                b = view3d_utils.location_3d_to_region_2d(
+                    self._region, self._rv3d, Vector(T[row]))
+                if a is None or b is None or (b - a).length < 1.0:
+                    continue
+                t = (mouse - a).dot(b - a) / (b - a).length_squared
+                dist = (mouse - a.lerp(b, min(max(t, 0.0), 1.0))).length
+                if best is None or dist < best:
+                    best, self._d2, self._sign = dist, b - a, sign
+            if best is not None:
+                break
         if self._d2 is None:
             self.report({"WARNING"}, f"Field {self.op_label}: no edge loop with a rail "
                                      "in the selection")
