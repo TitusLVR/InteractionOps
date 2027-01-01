@@ -27,6 +27,7 @@ from ..ui.hud import HUDOverlay, HUDParam, capture_event
 from ..ui.hud.more import build_help
 
 RESTORE_GROUP_NAME = "Bevel Edge Data Restore"
+UV_SAMPLE_NODE = "UV on Source Face"
 EDGE_ATTRS = (
     ("uv_seam", 'BOOLEAN'),
     ("sharp_edge", 'BOOLEAN'),
@@ -41,9 +42,10 @@ EDGE_ATTRS = (
 
 def ensure_restore_group():
     """Return the restore node group, building it if the file doesn't have one."""
-    ng = bpy.data.node_groups.get(RESTORE_GROUP_NAME)
-    if ng is not None:
-        return ng
+    for ng in bpy.data.node_groups:
+        # A group without this node is from an older version, with torn UVs.
+        if ng.name.startswith(RESTORE_GROUP_NAME) and UV_SAMPLE_NODE in ng.nodes:
+            return ng
     ng = bpy.data.node_groups.new(RESTORE_GROUP_NAME, 'GeometryNodeTree')
     ng.is_modifier = True
 
@@ -132,12 +134,9 @@ def ensure_restore_group():
         valid = prox1.outputs['Is Valid']
         x += 380
 
-    # optional UV projection, pinned to the source layout
-    split = new('GeometryNodeSplitEdges', 1550, -350)
-    L(oinfo.outputs['Geometry'], split.inputs['Mesh'])
-    seam_named = new('GeometryNodeInputNamedAttribute', 1330, -520, data_type='BOOLEAN')
-    seam_named.inputs['Name'].default_value = "uv_seam"
-    L(seam_named.outputs['Attribute'], split.inputs['Selection'])
+    # optional UV projection, pinned to the source layout: a point 5 % toward the
+    # face center tells which source face the corner belongs to, and the UV is
+    # read on that face at the corner itself, so that neighbor faces still meet
     uv_named = new('GeometryNodeInputNamedAttribute', 1550, -640, data_type='FLOAT_VECTOR')
     L(gi.outputs['UV Map'], uv_named.inputs['Name'])
     pos = new('GeometryNodeInputPosition', 1550, -80)
@@ -147,10 +146,17 @@ def ensure_restore_group():
     next(s for s in mix.inputs if s.name == 'Factor' and s.type == 'VALUE').default_value = 0.05
     L(pos.outputs['Position'], next(s for s in mix.inputs if s.name == 'A' and s.type == 'VECTOR'))
     L(fod.outputs['Value'], next(s for s in mix.inputs if s.name == 'B' and s.type == 'VECTOR'))
+    src_face = new('GeometryNodeSampleNearest', 2050, -450, domain='FACE')
+    L(oinfo.outputs['Geometry'], src_face.inputs['Geometry'])
+    L(next(s for s in mix.outputs if s.type == 'VECTOR'), src_face.inputs['Sample Position'])
+    index = new('GeometryNodeInputIndex', 1850, -560)
     sns = new('GeometryNodeSampleNearestSurface', 2050, -200, data_type='FLOAT_VECTOR')
-    L(split.outputs['Mesh'], sns.inputs['Mesh'])
+    sns.name = UV_SAMPLE_NODE
+    L(oinfo.outputs['Geometry'], sns.inputs['Mesh'])
     L(uv_named.outputs['Attribute'], sns.inputs['Value'])
-    L(next(s for s in mix.outputs if s.type == 'VECTOR'), sns.inputs['Sample Position'])
+    L(index.outputs['Index'], sns.inputs['Group ID'])
+    L(src_face.outputs['Index'], sns.inputs['Sample Group ID'])
+    L(pos.outputs['Position'], sns.inputs['Sample Position'])
     store_uv = new('GeometryNodeStoreNamedAttribute', 2300, 100, data_type='FLOAT2', domain='CORNER')
     L(geo, store_uv.inputs['Geometry'])
     L(gi.outputs['UV Map'], store_uv.inputs['Name'])
