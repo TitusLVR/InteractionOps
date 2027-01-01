@@ -1,6 +1,6 @@
 import bpy
 import numpy as np
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 class IOPS_OT_ToGridFromActive(bpy.types.Operator):
@@ -20,55 +20,57 @@ class IOPS_OT_ToGridFromActive(bpy.types.Operator):
         )
 
     def execute(self, context):
-        C = bpy.context
-        active = C.view_layer.objects.active
-        origin = active.location
-        objects = C.selected_objects
-        mx_orig = active.matrix_world.copy()
+        active = context.view_layer.objects.active
+        mx_active = active.matrix_world.copy()
 
-        # Reset transforms of all
-        bpy.ops.object.parent_set(type="OBJECT", keep_transform=True)
-        active.matrix_world @= active.matrix_world.inverted()
-        bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+        # The grid runs along the active object's axes. A mirrored one (negative
+        # scale) must not read as another rotation.
+        axes = mx_active.to_3x3()
+        for i, scale in enumerate(active.scale):
+            if scale < 0:
+                axes.col[i].negate()
+        rotation = axes.to_quaternion()
+        frame = Matrix.LocRotScale(mx_active.translation, rotation, None)
+        to_frame = frame.inverted()
 
-        # Sizes
-        size_x = active.dimensions[0]
-        size_y = active.dimensions[1]
-        size_z = active.dimensions[2]
+        # A flat active object has no cells on that axis: coordinates stay
+        size = np.array(active.dimensions)
+        has_cells = size > 1e-6
+        cell = np.where(has_cells, size, 1.0)
 
-        # Move objects to grid
-        o_xyz = np.array([origin[0], origin[1], origin[2]], dtype=np.float32)
-
-        for o in objects:
-            print("Location difference before:", o.location - active.location)
-
-            # Extracting 3D coordinates
-            p = np.array([o.location[0], o.location[1], o.location[2]])
-
-            # Calculations for X, Y, and Z axes
-            p_prime = (
-                np.around((p - o_xyz) / (size_x, size_y, size_z))
-                * (size_x, size_y, size_z)
-                + o_xyz
-            )
-
-            # Checking for close match
-            if np.allclose(p, p_prime, rtol=1e-21, atol=1e-24):
+        # World matrices to end up with; None = stays where it is
+        targets = {active: None}
+        for o in context.selected_objects:
+            if o == active:
                 continue
+            p = np.array(to_frame @ o.matrix_world.translation)
+            p_prime = np.where(has_cells, np.around(p / cell) * cell, p)
 
-            # Setting new location
-            location = Vector((p_prime[0], p_prime[1], p_prime[2]))
-            o.matrix_world @= o.matrix_world.inverted()
-            o.location = location
+            # Already on the grid, up to float noise
+            if np.allclose(p, p_prime, rtol=0, atol=1e-5):
+                targets[o] = None
+                continue
+            size_o = [abs(x) for x in o.matrix_world.to_scale()]
+            targets[o] = Matrix.LocRotScale(frame @ Vector(p_prime), rotation, size_o)
 
-            print("----")
-            print("p", p)
-            print("p_prime", p_prime)
-
-        # Restore matrix for all and clear parent
-        bpy.ops.object.parent_set(type="OBJECT", keep_transform=True)
-        active.matrix_world = mx_orig
-        bpy.ops.object.parent_clear(type="CLEAR_KEEP_TRANSFORM")
+        # Parents first. What hangs below a moved object is put in its own place again.
+        levels = {}
+        for o in targets:
+            depth, carried, parent = 0, False, o.parent
+            while parent:
+                depth += 1
+                carried = carried or targets.get(parent) is not None
+                parent = parent.parent
+            levels.setdefault(depth, []).append((o, carried, o.matrix_world.copy()))
+        for _depth, level in sorted(levels.items()):
+            for o, carried, mx_orig in level:
+                if targets[o] is not None:
+                    scale = o.scale.copy()
+                    o.matrix_world = targets[o]
+                    o.scale = scale
+                elif carried:
+                    o.matrix_world = mx_orig
+            context.view_layer.update()
 
         self.report({"INFO"}, "Aligned to grid from active")
 

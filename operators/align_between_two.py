@@ -88,6 +88,9 @@ class IOPS_OT_Align_between_two(bpy.types.Operator):
             ShowMessageBox("Must be 2 or 3 Objects Selected.")
             return
 
+        if not sequence:  # Count 0
+            return
+
         collection = bpy.data.collections.new("Objects Between")
         bpy.context.scene.collection.children.link(collection)
         new_objects = []
@@ -128,8 +131,6 @@ class IOPS_OT_Align_between_two(bpy.types.Operator):
         layout = self.layout
         col = layout.column(align=True)
         #
-        col.prop(self, "mode")
-        col.separator()
         col.prop(self, "track_axis")
         col.prop(self, "up_axis")
         col.separator()

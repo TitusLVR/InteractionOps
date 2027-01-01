@@ -18,6 +18,14 @@ def get_all_children_recursive(obj):
         children.extend(get_all_children_recursive(child))
     return children
 
+def get_ancestors(obj):
+    """Parents of an object, nearest first."""
+    ancestors = []
+    while obj.parent:
+        obj = obj.parent
+        ancestors.append(obj)
+    return ancestors
+
 def get_empty_children_bbox_data(empty_obj, depsgraph):
     """
     Calculates compound bounding box data for an empty object based on all its children.
@@ -527,6 +535,19 @@ class IOPS_OT_KitBash_Grid(bpy.types.Operator):
             has_empty = any(obj.type == 'EMPTY' for obj in selected_objs_all if obj)
             only_empties = has_empty and not has_mesh
 
+        # Objects mode: units under another unit, parents first: {ancestor: [units]}
+        nested = {}
+        if not collections_mode:
+            if only_empties:
+                # An empty stands for everything below it: units inside another unit go with it
+                empties = {u for u in units if u.type == 'EMPTY'}
+                units = [u for u in units if empties.isdisjoint(get_ancestors(u))]
+            unit_set = set(units)
+            for unit in sorted(units, key=lambda u: len(get_ancestors(u))):
+                for ancestor in get_ancestors(unit):
+                    if ancestor in unit_set:
+                        nested.setdefault(ancestor, []).append(unit)
+
         # --- Unit helpers (abstract over objects vs collections) ---
         def get_unit_bbox(unit):
             if collections_mode:
@@ -555,10 +576,18 @@ class IOPS_OT_KitBash_Grid(bpy.types.Operator):
                 current_bbox, target_align_point, self.align_x, self.align_y, self.align_z)
             if not target_origin_pos:
                 return False
-            unit.location = target_origin_pos
             # Zero out Z coordinate for empty objects
             if only_empties and unit.type == 'EMPTY':
-                unit.location.z = 0.0
+                target_origin_pos.z = 0.0
+            # Units below this one have their own places: they must not go with it
+            stay = [(child, child.matrix_world.copy()) for child in nested.get(unit, ())]
+            if unit.parent:
+                unit.matrix_world.translation = target_origin_pos
+            else:
+                unit.location = target_origin_pos
+            for child, matrix in stay:
+                depsgraph.update()
+                child.matrix_world = matrix
             return True
 
         # --- 1. Get STARTING Reference Data from the active unit (BEFORE it moves) ---
@@ -661,8 +690,11 @@ class IOPS_OT_KitBash_Grid(bpy.types.Operator):
                             root.matrix_world.translation = root.matrix_world.translation + delta
                             moved_objects.add(root)
                 else:
-                    for data in object_data:
-                        unit = data['obj']
+                    moving = {data['obj'] for data in object_data}
+                    for unit in moving:
+                        # Skip units below another one: it carries them.
+                        if any(a in moving for a in get_ancestors(unit)):
+                            continue
                         unit.matrix_world.translation = unit.matrix_world.translation + delta
                 depsgraph.update()
             else:

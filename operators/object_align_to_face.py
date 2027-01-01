@@ -107,9 +107,8 @@ class IOPS_OT_AlignObjectToFace(bpy.types.Operator):
         Uses one of the face edges to further align it to another axis.
         Sets align edge coordinates"""
         obj = bpy.context.view_layer.objects.active
-        mx = obj.matrix_world.copy()
-        loc = mx.to_translation()
-        scale = mx.to_scale()
+        loc = Vector(self.loc)
+        scale = self.orig_mx.to_scale()
         polymesh = obj.data
         bm = bmesh.from_edit_mesh(polymesh)
         face = bm.faces.active
@@ -129,9 +128,7 @@ class IOPS_OT_AlignObjectToFace(bpy.types.Operator):
         elif axis == "X":
             mx_new = Matrix((n, c, t)).transposed().to_4x4()
 
-        obj.matrix_world = mx_new.inverted()
-        obj.location = loc
-        obj.scale = scale
+        obj.matrix_world = Matrix.LocRotScale(loc, mx_new.inverted().to_3x3(), scale)
 
         gpu_verts = [Vector(), Vector()]
 
@@ -146,8 +143,8 @@ class IOPS_OT_AlignObjectToFace(bpy.types.Operator):
         scale_vert(scale)
 
         self.edge_co = [
-            gpu_verts[0] @ mx_new + obj.location,
-            gpu_verts[1] @ mx_new + obj.location,
+            gpu_verts[0] @ mx_new + loc,
+            gpu_verts[1] @ mx_new + loc,
         ]
 
     def modal(self, context, event):
@@ -174,15 +171,14 @@ class IOPS_OT_AlignObjectToFace(bpy.types.Operator):
         if event.shift:
             if event.type in {"X", "Y", "Z"} and event.value == "PRESS":
                 self.axis_move = event.type
-                bpy.context.object.location = self.loc
 
             elif event.type == "WHEELDOWNMOUSE":
                 self.move(self.axis_move, -0.5)
-                bpy.context.object.location = self.loc
+                self.align_update(event)
 
             elif event.type == "WHEELUPMOUSE":
                 self.move(self.axis_move, 0.5)
-                bpy.context.object.location = self.loc
+                self.align_update(event)
         elif event.type in {"X", "Y", "Z"} and event.value == "PRESS":
             self.flip = not self.flip
             self.axis_rotate = event.type
@@ -219,6 +215,7 @@ class IOPS_OT_AlignObjectToFace(bpy.types.Operator):
 
         active = context.view_layer.objects.active
         self.orig_mx = active.matrix_world.copy()
+        self.loc = self.orig_mx.to_translation()
 
         self.axis_move = "Z"
         self.axis_rotate = "Z"

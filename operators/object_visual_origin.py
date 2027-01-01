@@ -301,6 +301,7 @@ class IOPS_OT_VisualOrigin(bpy.types.Operator):
     def getBBOX_from_selected(self, context):
         self.obb_obj = None
         self.obb_frame = None
+        active = context.view_layer.objects.active
         sel_objs = []
         for ob in context.view_layer.objects.selected:
             if ob.type == "MESH":
@@ -341,7 +342,7 @@ class IOPS_OT_VisualOrigin(bpy.types.Operator):
 
         for ob in sel_objs:
             ob.select_set(True)
-        context.view_layer.objects.active = sel_objs[-1]
+        context.view_layer.objects.active = active
 
         if self.vp_group is None:
             self.result = True

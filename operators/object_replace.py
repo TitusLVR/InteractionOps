@@ -74,8 +74,8 @@ def duplicate_group_hierarchy(root, placement_matrix, collection, use_linked_dat
     new_root = root.copy()
     if not use_linked_data and root.type == "MESH" and root.data and root.data.library is None:
         new_root.data = root.data.copy()
-    new_root.matrix_world = placement_matrix.copy()
     new_root.parent = None
+    new_root.matrix_world = placement_matrix.copy()
     collection.objects.link(new_root)
     all_new = [new_root]
 
@@ -267,6 +267,7 @@ class IOPS_OT_Object_Replace(bpy.types.Operator):
                     new_ob = source.copy()
                     if not self.use_linked_data and source.type == "MESH" and source.data and source.data.library is None:
                         new_ob.data = source.data.copy()
+                    new_ob.parent = None  # not the source's parent
                     new_ob.matrix_world = mx.copy()
                     collection.objects.link(new_ob)
                     new_ob.select_set(False)
@@ -304,6 +305,7 @@ class IOPS_OT_Object_Replace(bpy.types.Operator):
                     new_ob = source.copy()
                     if not self.use_linked_data and source.type == "MESH" and source.data and source.data.library is None:
                         new_ob.data = source.data.copy()
+                    new_ob.parent = None  # not the source's parent
                     new_ob.matrix_world = mx
                     collection.objects.link(new_ob)
                     # Preserve target's parent hierarchy
